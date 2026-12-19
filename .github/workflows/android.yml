@@ -20,7 +20,7 @@ jobs:
       - name: Prepare web files
         run: |
           mkdir -p www
-          cp index.html logo.png logo-full.jpg icon-192.png icon-512.png manifest.json www/
+          cp index.html logo.png logo-full.jpg banner.jpg icon-192.png icon-512.png manifest.json www/
       - name: Create Android project
         run: |
           npm init -y > /dev/null
