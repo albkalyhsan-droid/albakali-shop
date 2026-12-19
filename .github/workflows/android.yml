@@ -21,12 +21,13 @@ jobs:
         run: |
           mkdir -p www
           cp index.html logo.png logo-full.jpg banner.jpg icon-192.png icon-512.png manifest.json www/
+          cp -r fonts www/
       - name: Create Android project
         run: |
           npm init -y > /dev/null
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           cat > capacitor.config.json <<'JSON'
-          {"appId":"com.albakali.shop","appName":"Albakali","webDir":"www","server":{"url":"https://albkalyhsan-droid.github.io/albakali-shop/","cleartext":false,"allowNavigation":["albkalyhsan-droid.github.io"]}}
+          {"appId":"com.albakali.shop","appName":"Albakali","webDir":"www"}
           JSON
           npx cap add android
           sed -i 's#<string name="app_name">.*</string>#<string name="app_name">البكالي</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">البكالي</string>#' android/app/src/main/res/values/strings.xml
