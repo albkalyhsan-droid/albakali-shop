@@ -300,7 +300,8 @@ function settingsForm(){openOv(`<h2 style="margin-top:0">الإعدادات</h2>
  <h3 style="margin:22px 0 0">نسخة احتياطية</h3>
  <p class="mut" style="font-size:14px;margin:6px 0">البيانات محفوظة على هذا الجوال فقط. نزّل نسخة كل أسبوع وأرسلها لنفسك بالواتساب. (الصور ما تدخل في النسخة.)</p>
  <div class="btns"><button data-a="export">تنزيل نسخة</button><button data-a="import">استرجاع نسخة</button></div>
- <input type="file" id="impfile" accept=".json,application/json" hidden>
+ <input type="file" id="impfile" accept=".json,application/json,text/plain" hidden>
+ ${window.Capacitor?'':'<p class="mut" style="font-size:14px;margin:14px 0 0">جوالك أندرويد؟ <a href="https://github.com/albkalyhsan-droid/albakali-shop/releases/latest/download/albakali.apk">حمّل التطبيق مباشرة (APK)</a></p>'}
  <div class="btns"><button data-a="close">إغلاق</button></div>`)}
 const scTotal=()=>SC.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
 async function doScan(file){
@@ -350,7 +351,9 @@ const A={
  deli:v=>{closeOv();del('items',v)},
  close:()=>closeOv(),
  saveset:()=>{setSet({key:$('#s-key').value.trim(),model:$('#s-model').value.trim()});closeOv();toast('تم الحفظ')},
- export:()=>{const blob=new Blob([JSON.stringify({app:'albakali-shop',v:1,at:new Date().toISOString(),parties:S.parties,tx:S.tx,items:S.items})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='نسخة-البكالي-'+today()+'.json';a.click()},
+ export:async()=>{const txt=JSON.stringify({app:'albakali-shop',v:1,at:new Date().toISOString(),parties:S.parties,tx:S.tx,items:S.items});
+  if(window.Capacitor){try{await navigator.clipboard.writeText(txt);toast('تم نسخ النسخة الاحتياطية. الصقها في الواتساب واحفظها.')}catch{toast('ما قدرت أنسخ')}return}
+  const blob=new Blob([txt],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='نسخة-البكالي-'+today()+'.json';a.click()},
  import:()=>{const f=$('#impfile');f.value='';f.click()},
  manualimg:()=>{const im=PIMG;closeOv();txForm('purchase',im?{img:im}:null)},
  img:v=>openOv(`<img class="full" data-img="${esc(v)}" alt="صورة الفاتورة"><div class="btns"><button type="button" data-a="dlimg" data-v="${esc(v)}">حفظ الصورة في الجوال</button><button type="button" data-a="close">إغلاق</button></div>`),
