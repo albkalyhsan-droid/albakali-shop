@@ -25,7 +25,9 @@ jobs:
         run: |
           npm init -y > /dev/null
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
-          npx cap init "Albakali" com.albakali.shop --web-dir=www
+          cat > capacitor.config.json <<'JSON'
+          {"appId":"com.albakali.shop","appName":"Albakali","webDir":"www","server":{"url":"https://albkalyhsan-droid.github.io/albakali-shop/","cleartext":false,"allowNavigation":["albkalyhsan-droid.github.io"]}}
+          JSON
           npx cap add android
           sed -i 's#<string name="app_name">.*</string>#<string name="app_name">البكالي</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">البكالي</string>#' android/app/src/main/res/values/strings.xml
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.CAMERA" />#' android/app/src/main/AndroidManifest.xml
