@@ -374,6 +374,7 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='sc-pid')$('#sc-newwrap').hidden=t.value!=='__new';
 });
 document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='clq'){$('#cll').innerHTML=clRows(t.value.trim());return}
  if(t.id==='q'){S.q=t.value;$('#list').innerHTML=S.view==='items'?ilist():plist(S.view)}
  if(t.dataset.l!=null&&SC){const l=SC.lines[+t.dataset.l];l[t.dataset.k]=t.dataset.k==='name'?t.value:num(t.value);$('#sc-tot').textContent=fmt(scTotal())}
 });
@@ -394,7 +395,10 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
 
 /* ---------- invoice scan ---------- */
 async function shrink(file){const bm=await createImageBitmap(file);const k=Math.min(1,1800/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.85))}
-let PIMG=null,PUP=null;
+let PIMG=null,PUP=null,CL=[],CLcb=null;
+function clRows(q){const r=CL.map((c,i)=>({...c,i})).filter(c=>!q||c.n.includes(q)||c.t.replace(/\D/g,'').includes(q.replace(/\D/g,'')||'~')).slice(0,200);
+ return r.length?r.map(c=>`<button class="prow" data-a="pickone" data-v="${c.i}"><b>${esc(c.n)}</b><span class="num mut">${esc(c.t)}</span></button>`).join(''):'<div class="empty">ما في نتيجة</div>'}
+function contactList(){openOv(`<h2 style="margin-top:0">اختر من جهات الاتصال</h2><input id="clq" placeholder="ابحث بالاسم أو الرقم" autocomplete="off"><div id="cll" style="margin-top:8px">${clRows('')}</div><div class="btns"><button data-a="close">إلغاء</button></div>`)}
 const IDB=new Promise((res,rej)=>{try{const r=indexedDB.open('shop-imgs',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
 const idb=(mode,fn)=>IDB.then(d=>new Promise((res,rej)=>{const tx=d.transaction('img',mode);const q=fn(tx.objectStore('img'));tx.oncomplete=()=>res(q?.result);tx.onerror=()=>rej(tx.error)}));
 const URLS={};
@@ -577,7 +581,7 @@ function repText(){const m=S.month,inM=t=>t.date.startsWith(m),s=sums(inM),sm=ty
  `\n\nإجمالي الداخل: ${fmt(s.in)}\nإجمالي الخارج: ${fmt(s.out)}\n*صافي الصندوق: ${fmt(s.in-s.out)}*\n\nلك عند العملاء: ${fmt(rec)}\nعليك للموردين: ${fmt(pay)}`}
 
 /* ---------- التحديث التلقائي ---------- */
-const APP_V=7;
+const APP_V=8;
 const MIRRORS=['https://raw.githubusercontent.com/albkalyhsan-droid/albakali-shop/main/','https://cdn.jsdelivr.net/gh/albkalyhsan-droid/albakali-shop@main/','https://albkalyhsan-droid.github.io/albakali-shop/'];
 const tfetch=(u,ms)=>{const c=new AbortController();const k=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal,cache:'no-store'}).finally(()=>clearTimeout(k))};
 let UPD=null;
@@ -639,10 +643,20 @@ const A={
  sendtxt:v=>{const p=party(v);if(!p)return;if(p.phone)openExt('https://wa.me/'+intl(p.phone)+'?text='+encodeURIComponent(stmtText(p)));else shareText(stmtText(p),'كشف حساب '+p.name)},
  sharerep:async()=>{toast('جاري تجهيز التقرير…');await shareBlob(pdfOf(await repDoc()),'تقرير-'+S.month+'.pdf','تقرير شهر '+S.month)},
  shareday:async()=>{toast('جاري تجهيز البيان…');await shareBlob(pdfOf(await dayDoc()),'بيان-'+S.day+'.pdf','البيان اليومي '+S.day)},
- pickc:async()=>{try{const P=CAP();let name='',tel='';
-   if(P?.Contacts){const r=await P.Contacts.pickContact({projection:{name:true,phones:true}});const c=r?.contact||{};name=c.name?.display||[c.name?.given,c.name?.family].filter(Boolean).join(' ');tel=c.phones?.[0]?.number||''}
-   else{const [c]=await navigator.contacts.select(['name','tel']);name=c?.name?.[0]||'';tel=c?.tel?.[0]||''}
-   if(name)$('#p-name').value=name;if(tel)$('#p-phone').value=tel}catch(e){if(!/cancel/i.test(String(e?.message||e)))toast('ما قدرت أفتح جهات الاتصال')}},
+ pickc:async()=>{const f=$('#pf');const cur={id:f.dataset.id,kind:f.dataset.kind,name:$('#p-name').value,phone:$('#p-phone').value,open:$('#p-open').value};
+  const fill=(name,tel)=>{const old=party(cur.id)||{};partyForm(cur.kind,{...old,id:cur.id||undefined,name:name||cur.name,phone:tel||cur.phone,opening:num(cur.open)});if(!cur.id)$('#pf').dataset.id=''};
+  try{const P=CAP();
+   if(P?.Contacts){let st=await P.Contacts.checkPermissions().catch(()=>({}));
+    if(st.contacts!=='granted'){st=await P.Contacts.requestPermissions().catch(()=>({}));if(st.contacts!=='granted')return toast('اسمح للتطبيق بجهات الاتصال: إعدادات الجوال ← التطبيقات ← البكالي ← الأذونات')}
+    try{const r=await P.Contacts.pickContact({projection:{name:true,phones:true}});const c=r?.contact||{};
+     return fill(c.name?.display||[c.name?.given,c.name?.family].filter(Boolean).join(' '),c.phones?.[0]?.number||'')}
+    catch(e){if(/cancel/i.test(String(e?.message||e)))return}
+    toast('جاري تحميل جهات الاتصال…');const r=await P.Contacts.getContacts({projection:{name:true,phones:true}});
+    CL=(r?.contacts||[]).map(c=>({n:c.name?.display||[c.name?.given,c.name?.family].filter(Boolean).join(' '),t:c.phones?.[0]?.number||''})).filter(c=>c.n&&c.t).sort((a,b)=>a.n.localeCompare(b.n,'ar'));
+    CLcb=fill;return contactList()}
+   const [c]=await navigator.contacts.select(['name','tel']);fill(c?.name?.[0]||'',c?.tel?.[0]||'')}
+  catch(e){if(!/cancel/i.test(String(e?.message||e)))toast('ما قدرت أفتح جهات الاتصال: '+String(e?.message||e).slice(0,80))}},
+ pickone:v=>{const c=CL[+v];if(c&&CLcb)CLcb(c.n,c.t)},
  checkupd:()=>checkUpdate(true),
  pasterestore:()=>{const raw=($('#s-paste').value||'').trim();let d;try{d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));if(!Array.isArray(d.tx)||!Array.isArray(d.parties))throw 0}catch{return toast('النص غير صالح. انسخ النسخة الاحتياطية كاملة.')}
   const has=S.tx.length||S.parties.length;if(has&&armed!=='paste'){armed='paste';return toast('عندك بيانات حالية بتنستبدل. اضغط مرة ثانية للتأكيد.')}armed=null;
