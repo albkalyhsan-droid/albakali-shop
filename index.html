@@ -439,6 +439,8 @@ function settingsForm(){openOv(`<h2 style="margin-top:0">الإعدادات</h2>
  <p class="mut" style="font-size:14px;margin:6px 0">البيانات محفوظة على هذا الجوال فقط. نزّل نسخة كل أسبوع وأرسلها لنفسك بالواتساب. (الصور ما تدخل في النسخة.)</p>
  <div class="btns"><button data-a="export">تنزيل نسخة</button><button data-a="import">استرجاع نسخة</button></div>
  <input type="file" id="impfile" accept=".json,application/json,text/plain" hidden>
+ <label for="s-paste">أو الصق نص النسخة الاحتياطية هنا</label><textarea id="s-paste" rows="3" dir="ltr" style="width:100%;font:14px monospace;padding:10px;border:1px solid var(--line);border-radius:10px;background:#110f0c;color:var(--ink)"></textarea>
+ <div class="btns"><button data-a="pasterestore">استرجاع من النص</button></div>
  ${window.Capacitor?'':'<p class="mut" style="font-size:14px;margin:14px 0 0">جوالك أندرويد؟ <a href="https://github.com/albkalyhsan-droid/albakali-shop/releases/latest/download/albakali.apk">حمّل التطبيق مباشرة (APK)</a></p>'}
  <div class="btns"><button data-a="close">إغلاق</button></div>`)}
 const scTotal=()=>SC.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
@@ -642,6 +644,9 @@ const A={
    else{const [c]=await navigator.contacts.select(['name','tel']);name=c?.name?.[0]||'';tel=c?.tel?.[0]||''}
    if(name)$('#p-name').value=name;if(tel)$('#p-phone').value=tel}catch(e){if(!/cancel/i.test(String(e?.message||e)))toast('ما قدرت أفتح جهات الاتصال')}},
  checkupd:()=>checkUpdate(true),
+ pasterestore:()=>{const raw=($('#s-paste').value||'').trim();let d;try{d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));if(!Array.isArray(d.tx)||!Array.isArray(d.parties))throw 0}catch{return toast('النص غير صالح. انسخ النسخة الاحتياطية كاملة.')}
+  const has=S.tx.length||S.parties.length;if(has&&armed!=='paste'){armed='paste';return toast('عندك بيانات حالية بتنستبدل. اضغط مرة ثانية للتأكيد.')}armed=null;
+  S.parties=d.parties;S.tx=d.tx;S.items=d.items||[];saveLocal();closeOv();render();toast('تم الاسترجاع: '+d.parties.length+' حساب و'+d.tx.length+' قيد')},
  updnow:async()=>{try{if(UPD)await CAP().CapacitorUpdater.set({id:UPD.id})}catch{toast('أعد فتح التطبيق لتطبيق التحديث')}}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const f=A[b.dataset.a];if(f){e.preventDefault();f(b.dataset.v,b)}});
