@@ -44,7 +44,8 @@ jobs:
           mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../build.log
           cp app/build/outputs/apk/debug/app-debug.apk ../albakali.apk
       - uses: softprops/action-gh-release@v2
         with:
@@ -52,3 +53,15 @@ jobs:
           name: تطبيق البكالي ${{ github.run_number }}
           files: albakali.apk
           make_latest: true
+      - name: Publish build log on failure
+        if: failure()
+        run: |
+          tail -c 60000 build.log > build-tail.log || echo "no log" > build-tail.log
+      - uses: softprops/action-gh-release@v2
+        if: failure()
+        with:
+          tag_name: buildlog-${{ github.run_number }}
+          name: build log ${{ github.run_number }}
+          files: build-tail.log
+          prerelease: true
+          make_latest: false
