@@ -282,7 +282,7 @@ V.day=()=>{const list=S.tx.filter(t=>t.date===S.day).sort(byDate),s=sums(t=>t.da
  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 10px"><h2 style="margin:0">البيان اليومي${S.day===today()?' — اليوم':''}</h2><button data-a="shareday" style="background:#1d1a14;color:var(--gold);border:1px solid var(--line)">مشاركة</button></div>
  <div class="figs"><div class="fig"><span>ديون اليوم</span><b>${M(s.debt)}</b></div><div class="fig"><span>الداخل</span><b>${M(s.in)}</b></div><div class="fig"><span>الخارج</span><b>${M(s.out)}</b></div></div>
  </div>`;
- return `<div class="quick">${['debt','pay_in','purchase','pay_out','sale','expense','asset','income'].map(k=>`<button data-a="new" data-v="${k}">+ ${T[k].l}</button>`).join('')}<button class="scan" data-a="scan"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>سكان فاتورة مورد</button></div>
+ return `<div class="quick">${['debt','pay_in','purchase','pay_out','sale','expense','asset','income'].map(k=>`<button data-a="new" data-v="${k}">+ ${T[k].l}</button>`).join('')}<button class="scan" data-a="scan"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>سكان فاتورة</button></div>
  <h2>قيود اليوم (${list.length})</h2>
  ${list.length?`<ul class="rows">${list.map(t=>txRow(t)).join('')}</ul>`:`<div class="empty">ما في قيود لهذا اليوم.<br><span class="mut">سجّل أول دين أو سداد من الأزرار فوق، ويترحّل تلقائياً لصفحة العميل.</span></div>`}`};
 
@@ -372,6 +372,7 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='dayd'&&t.value){S.day=t.value;render()}
  if(t.id==='mon'&&t.value){S.month=t.value;render()}
  if(t.id==='sc-pid')$('#sc-newwrap').hidden=t.value!=='__new';
+ if(t.id==='sc-kind'&&SC){syncSC();SC.kind=t.value;const m=SC.newName&&S.parties.find(p=>p.kind===SC.kind&&p.name===SC.newName.trim());SC.pid=m?m.id:(SC.newName?'__new':'');review()}
 });
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='clq'){$('#cll').innerHTML=clRows(t.value.trim());return}
@@ -395,7 +396,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
 
 /* ---------- invoice scan ---------- */
 async function shrink(file){const bm=await createImageBitmap(file);const k=Math.min(1,1800/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.85))}
-let PIMG=null,PUP=null,CL=[],CLcb=null;
+let PIMG=null,PUP=null,CL=[],CLcb=null,SCK='s';
 function clRows(q){const r=CL.map((c,i)=>({...c,i})).filter(c=>!q||c.n.includes(q)||c.t.replace(/\D/g,'').includes(q.replace(/\D/g,'')||'~')).slice(0,200);
  return r.length?r.map(c=>`<button class="prow" data-a="pickone" data-v="${c.i}"><b>${esc(c.n)}</b><span class="num mut">${esc(c.t)}</span></button>`).join(''):'<div class="empty">ما في نتيجة</div>'}
 function contactList(){openOv(`<h2 style="margin-top:0">اختر من جهات الاتصال</h2><input id="clq" placeholder="ابحث بالاسم أو الرقم" autocomplete="off"><div id="cll" style="margin-top:8px">${clRows('')}</div><div class="btns"><button data-a="close">إلغاء</button></div>`)}
@@ -452,24 +453,26 @@ async function doScan(file){
  openOv(`<h2 style="margin-top:0">جاري حفظ الصورة وقراءة الفاتورة…</h2><p class="mut">يأخذ عادة من 10 إلى 40 ثانية. لا تقفل الصفحة.</p>`);
  PIMG=null;PUP=null;try{shrink(file).then(saveImg).catch(()=>{})}catch{}
  try{const key=getSet('key');if(!key)throw{code:'nokey',message:'ما في مفتاح Gemini. حطّه من الإعدادات (رمز الترس فوق) عشان التطبيق يقرأ الفواتير.'};
-  const blob=await shrink(file);const up=PUP||saveImg(blob);const names=S.parties.filter(p=>p.kind==='s').map(p=>p.name);
-  const prompt=`You are reading a supplier's invoice photographed in a shop in Yemen. It may be Arabic, printed or handwritten. Currency is Yemeni rial.
-Return ONLY JSON: {"supplier": string|null, "date": "YYYY-MM-DD"|null, "invoice_no": string|null, "items": [{"name": string, "qty": number, "price": number}], "total": number|null}
-- Write item and supplier names in Arabic exactly as on the invoice.
+  const blob=await shrink(file);const up=PUP||saveImg(blob);const K=SCK,names=S.parties.filter(p=>p.kind===K).map(p=>p.name);
+  const prompt=`You are reading an invoice photographed in a food and spices shop in Yemen (تموينات هشام البكالي). It may be Arabic, printed or handwritten. Currency is Yemeni rial.
+${K==='s'?'This is a PURCHASE invoice: goods the shop bought from a supplier/trader. "party" is the supplier (the seller, not البكالي).':'This is a SALES invoice: goods the shop sold on credit to a customer. "party" is the customer (the buyer, not البكالي).'}
+Return ONLY JSON: {"party": string|null, "date": "YYYY-MM-DD"|null, "invoice_no": string|null, "items": [{"name": string, "qty": number, "price": number}], "total": number|null}
+- Write item and party names in Arabic exactly as on the invoice.
 - price is the unit price. If only a line total is shown, set price = line total / qty.
 - Convert Arabic-Indic digits to normal numbers. Do not invent anything; use null or omit what you cannot read.
-Known suppliers (match if it is one of them): ${JSON.stringify(names)}`;
+Known ${K==='s'?'suppliers':'customers'} (use the exact known name if it is one of them): ${JSON.stringify(names)}`;
   const r=await gemini(key,prompt,blob);const img=await up;
   const lines=(r?.items||[]).map(l=>({name:String(l.name||''),qty:num(l.qty)||1,price:num(l.price)}));
-  const sup=r?.supplier?String(r.supplier):'';const m=sup&&S.parties.find(p=>p.kind==='s'&&(p.name===sup||p.name.includes(sup)||sup.includes(p.name)));
-  SC={pid:m?m.id:(sup?'__new':''),newName:sup,date:/^\d{4}-\d\d-\d\d$/.test(r?.date||'')?r.date:S.day,no:r?.invoice_no?String(r.invoice_no):'',lines:lines.length?lines:[{name:'',qty:1,price:0}],read:num(r?.total),img};
+  const sup=(r?.party||r?.supplier||r?.customer)?String(r.party||r.supplier||r.customer):'';const m=sup&&S.parties.find(p=>p.kind===K&&(p.name===sup||p.name.includes(sup)||sup.includes(p.name)));
+  SC={kind:K,pid:m?m.id:(sup?'__new':''),newName:sup,date:/^\d{4}-\d\d-\d\d$/.test(r?.date||'')?r.date:S.day,no:r?.invoice_no?String(r.invoice_no):'',lines:lines.length?lines:[{name:'',qty:1,price:0}],read:num(r?.total),img};
   review()
- }catch(e){try{PIMG=await PUP}catch{}openOv(`<h2 style="margin-top:0">تعذرت القراءة</h2><p>${esc(e?.message||'حدث خطأ.')}</p><p class="mut">تقدر تسجّل الفاتورة يدوياً من: + فاتورة مورد.</p><div class="btns"><button data-a="close">إغلاق</button><button class="pri" data-a="manualimg">تسجيل يدوي${PIMG?' مع الصورة':''}</button></div>`)}
+ }catch(e){try{PIMG=await PUP}catch{}openOv(`<h2 style="margin-top:0">تعذرت القراءة</h2><p>${esc(e?.message||'حدث خطأ.')}</p><p class="mut">تقدر تسجّلها يدوياً، والصورة بتنحفظ معها.</p><div class="btns"><button data-a="close">إغلاق</button><button class="pri" data-a="manualimg">تسجيل يدوي${PIMG?' مع الصورة':''}</button></div>`)}
 }
-function review(){const ps=S.parties.filter(p=>p.kind==='s').sort((a,b)=>a.name.localeCompare(b.name,'ar'));
- openOv(`<h2 style="margin-top:0">راجع الفاتورة قبل الحفظ</h2><p class="mut" style="margin:0">صحّح أي رقم أو اسم غلط. الحفظ يرحّل المبلغ لحساب المورد ويحدّث أسعار الأصناف.</p>
- <label for="sc-pid">المورد</label><select id="sc-pid">${SC.pid?'':'<option value="">— اختر —</option>'}${ps.map(p=>`<option value="${esc(p.id)}"${p.id===SC.pid?' selected':''}>${esc(p.name)}</option>`).join('')}<option value="__new"${SC.pid==='__new'?' selected':''}>+ مورد جديد…</option></select>
- <div id="sc-newwrap"${SC.pid==='__new'?'':' hidden'}><label for="sc-new">اسم المورد الجديد</label><input id="sc-new" value="${esc(SC.newName)}"></div>
+function review(){const K=SC.kind||'s',W=K==='s'?'المورد':'العميل',ps=S.parties.filter(p=>p.kind===K).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+ openOv(`<h2 style="margin-top:0">راجع الفاتورة قبل الحفظ</h2><p class="mut" style="margin:0">صحّح أي رقم أو اسم غلط. الحفظ يرحّل المبلغ لحساب ${W} ويحدّث أسعار الأصناف.</p>
+ <label for="sc-kind">نوع الفاتورة</label><select id="sc-kind"><option value="s"${K==='s'?' selected':''}>فاتورة مورد (مشتريات آجل)</option><option value="c"${K==='c'?' selected':''}>فاتورة عميل (بيع آجل)</option></select>
+ <label for="sc-pid">${W}</label><select id="sc-pid">${SC.pid?'':'<option value="">— اختر —</option>'}${ps.map(p=>`<option value="${esc(p.id)}"${p.id===SC.pid?' selected':''}>${esc(p.name)}</option>`).join('')}<option value="__new"${SC.pid==='__new'?' selected':''}>+ ${K==='s'?'مورد':'عميل'} جديد…</option></select>
+ <div id="sc-newwrap"${SC.pid==='__new'?'':' hidden'}><label for="sc-new">اسم ${W} الجديد</label><input id="sc-new" value="${esc(SC.newName)}"></div>
  <div class="kv" style="margin-top:4px"><div style="padding:0;background:none"><label for="sc-date">التاريخ</label><input type="date" id="sc-date" value="${esc(SC.date)}"></div><div style="padding:0;background:none"><label for="sc-no">رقم الفاتورة</label><input id="sc-no" value="${esc(SC.no)}"></div></div>
  <label>الأصناف (الاسم · الكمية · سعر الوحدة)</label>
  <div id="sc-lines">${SC.lines.map((l,i)=>`<div class="ln"><input data-l="${i}" data-k="name" value="${esc(l.name)}" aria-label="الصنف"><input data-l="${i}" data-k="qty" inputmode="decimal" value="${esc(l.qty)}" aria-label="الكمية"><input data-l="${i}" data-k="price" inputmode="decimal" value="${esc(l.price)}" aria-label="السعر"><button type="button" class="danger" data-a="rmline" data-v="${i}" aria-label="حذف السطر">×</button></div>`).join('')}</div>
@@ -581,7 +584,7 @@ function repText(){const m=S.month,inM=t=>t.date.startsWith(m),s=sums(inM),sm=ty
  `\n\nإجمالي الداخل: ${fmt(s.in)}\nإجمالي الخارج: ${fmt(s.out)}\n*صافي الصندوق: ${fmt(s.in-s.out)}*\n\nلك عند العملاء: ${fmt(rec)}\nعليك للموردين: ${fmt(pay)}`}
 
 /* ---------- التحديث التلقائي ---------- */
-const APP_V=8;
+const APP_V=9;
 const MIRRORS=['https://raw.githubusercontent.com/albkalyhsan-droid/albakali-shop/main/','https://cdn.jsdelivr.net/gh/albkalyhsan-droid/albakali-shop@main/','https://albkalyhsan-droid.github.io/albakali-shop/'];
 const tfetch=(u,ms)=>{const c=new AbortController();const k=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal,cache:'no-store'}).finally(()=>clearTimeout(k))};
 let UPD=null;
@@ -621,20 +624,25 @@ const A={
   if(window.Capacitor){try{await navigator.clipboard.writeText(txt);toast('تم نسخ النسخة الاحتياطية. الصقها في الواتساب واحفظها.')}catch{toast('ما قدرت أنسخ')}return}
   const blob=new Blob([txt],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='نسخة-البكالي-'+today()+'.json';a.click()},
  import:()=>{const f=$('#impfile');f.value='';f.click()},
- manualimg:()=>{const im=PIMG;closeOv();txForm('purchase',im?{img:im}:null)},
+ manualimg:()=>{const im=PIMG;closeOv();txForm(SCK==='c'?'debt':'purchase',im?{img:im}:null)},
  img:v=>openOv(`<img class="full" data-img="${esc(v)}" alt="صورة الفاتورة"><div class="btns"><button type="button" data-a="dlimg" data-v="${esc(v)}">حفظ الصورة في الجوال</button><button type="button" data-a="close">إغلاق</button></div>`),
  dlimg:async v=>{const u=await imgURL(v);if(!u)return toast('الصورة غير موجودة');const a=document.createElement('a');a.href=u;a.download='فاتورة-'+v+'.jpg';a.click()},
  settings:()=>settingsForm(),
- scan:()=>{if(mode==='wait')return toast('انتظر تحميل البيانات');const f=$('#scanfile');f.value='';f.click()},
+ scan:()=>openOv(`<h2 style="margin-top:0">سكان فاتورة</h2><p class="mut" style="margin:0 0 12px">وش نوع الفاتورة؟</p>
+  <div style="display:grid;gap:10px"><button class="pri" style="min-height:64px;font-size:18px" data-a="scango" data-v="s">فاتورة مورد<br><small style="font-weight:400">مشتريات من تاجر، تتسجّل في حسابه</small></button>
+  <button style="min-height:64px;font-size:18px;border:1px solid var(--gold)" data-a="scango" data-v="c">فاتورة عميل<br><small style="font-weight:400">بيع آجل لعميل، تتسجّل عليه</small></button></div>
+  <div class="btns"><button data-a="close">إلغاء</button></div>`),
+ scango:v=>{SCK=v==='c'?'c':'s';closeOv();const f=$('#scanfile');f.value='';f.click()},
  addline:()=>{syncSC();SC.lines.push({name:'',qty:1,price:0});review()},
  rmline:v=>{syncSC();SC.lines.splice(+v,1);if(!SC.lines.length)SC.lines.push({name:'',qty:1,price:0});review()},
  savescan:async()=>{syncSC();const lines=SC.lines.filter(l=>l.name.trim()&&l.qty*l.price>0);const tot=lines.reduce((a,l)=>a+l.qty*l.price,0);
   if(!tot)return toast('ما في أصناف بمبالغ');let pid=SC.pid;
-  if(pid==='__new'){const n=SC.newName.trim();if(!n)return toast('اكتب اسم المورد');const np={id:uid(),kind:'s',name:n,opening:0,at:Date.now()};await put('parties',np);pid=np.id}
-  if(!pid)return toast('اختر المورد');
-  const t={id:uid(),type:'purchase',date:SC.date||S.day,pid,amount:tot,note:SC.no?'فاتورة رقم '+SC.no:'فاتورة مصوّرة',lines:lines.map(l=>({name:l.name.trim(),qty:l.qty,price:l.price})),at:Date.now()};if(SC.img)t.img=SC.img;
+  const K=SC.kind||'s',W=K==='s'?'المورد':'العميل';
+  if(pid==='__new'){const n=SC.newName.trim();if(!n)return toast('اكتب اسم '+W);const ex=S.parties.find(p=>p.kind===K&&p.name===n);if(ex)pid=ex.id;else{const np={id:uid(),kind:K,name:n,opening:0,at:Date.now()};await put('parties',np);pid=np.id}}
+  if(!pid)return toast('اختر '+W);
+  const t={id:uid(),type:K==='s'?'purchase':'debt',date:SC.date||S.day,pid,amount:tot,note:SC.no?'فاتورة رقم '+SC.no:'فاتورة مصوّرة',lines:lines.map(l=>({name:l.name.trim(),qty:l.qty,price:l.price})),at:Date.now()};if(SC.img)t.img=SC.img;
   closeOv();await put('tx',t);
-  for(const l of t.lines){const it=S.items.find(i=>i.name===l.name);if(it){if(it.buy!==l.price)await put('items',{...it,buy:l.price})}else await put('items',{id:uid(),name:l.name,unit:'',buy:l.price,sell:0})}
+  const F=K==='s'?'buy':'sell';for(const l of t.lines){const it=S.items.find(i=>i.name===l.name);if(it){if(it[F]!==l.price)await put('items',{...it,[F]:l.price})}else await put('items',{id:uid(),name:l.name,unit:'',buy:K==='s'?l.price:0,sell:K==='s'?0:l.price})}
   toast('تم الترحيل لحساب '+party(pid)?.name)},
  backup:()=>A.export(),
  call:v=>{const p=party(v);if(p?.phone)openExt('tel:+'+intl(p.phone))},
