@@ -20,14 +20,14 @@ jobs:
       - name: Prepare web files
         run: |
           mkdir -p www
-          cp index.html logo.png logo-full.jpg banner.jpg icon-192.png icon-512.png manifest.json www/
+          cp index.html app.html logo.png logo-full.jpg banner.jpg icon-192.png icon-512.png manifest.json www/
           cp -r fonts www/
       - name: Create Android project
         run: |
           npm init -y > /dev/null
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6 @capacitor-community/contacts@6 @capgo/capacitor-updater@6 cordova-plugin-x-socialsharing@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6 @capacitor-community/contacts@6 cordova-plugin-x-socialsharing@6
           cat > capacitor.config.json <<'JSON'
-          {"appId":"com.albakali.shop","appName":"Albakali","webDir":"www","plugins":{"CapacitorUpdater":{"autoUpdate":false,"statsUrl":"","resetWhenUpdate":true,"appReadyTimeout":15000}}}
+          {"appId":"com.albakali.shop","appName":"Albakali","webDir":"www"}
           JSON
           npx cap add android
           sed -i 's#<string name="app_name">.*</string>#<string name="app_name">البكالي</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">البكالي</string>#' android/app/src/main/res/values/strings.xml
@@ -39,8 +39,6 @@ jobs:
             done
           done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
-          printf '\nallprojects {\n  configurations.all {\n    resolutionStrategy {\n      force "androidx.work:work-runtime:2.9.1"\n    }\n  }\n}\n' >> android/build.gradle
-          tail -8 android/build.gradle
           sed -i 's/minSdkVersion = 22/minSdkVersion = 23/' android/variables.gradle
           grep minSdk android/variables.gradle
       - name: Build APK
