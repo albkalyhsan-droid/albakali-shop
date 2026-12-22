@@ -411,7 +411,7 @@ function getSet(k){try{return (JSON.parse(localStorage.getItem(SK)||'{}'))[k]||'
 function setSet(o){try{localStorage.setItem(SK,JSON.stringify({...JSON.parse(localStorage.getItem(SK)||'{}'),...o}))}catch{}}
 const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
 async function gemini(key,prompt,blob){
- const data=await b64(blob);const models=[getSet('model')||'gemini-3.5-flash','gemini-3.6-flash','gemini-2.5-flash'].filter((x,i,a)=>a.indexOf(x)===i);let last;
+ const data=await b64(blob);const models=[getSet('model')||'gemini-3.5-flash','gemini-3.6-flash','gemini-flash-latest','gemini-2.5-flash','gemini-flash-lite-latest'].filter((x,i,a)=>a.indexOf(x)===i);let last;
  for(const m of models)for(let at=0;at<3;at++){let res;if(at)await new Promise(r=>setTimeout(r,2500*at));
   try{res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data}},{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:0}})})}
   catch(e){throw{message:'ما في اتصال بالإنترنت، أو Google محجوب على هذه الشبكة.'}}
@@ -451,9 +451,10 @@ function settingsForm(){openOv(`<h2 style="margin-top:0">الإعدادات</h2>
  ${window.Capacitor?'':'<p class="mut" style="font-size:14px;margin:14px 0 0">جوالك أندرويد؟ <a href="https://github.com/albkalyhsan-droid/albakali-shop/releases/latest/download/albakali.apk">حمّل التطبيق مباشرة (APK)</a></p>'}
  <div class="btns"><button data-a="close">إغلاق</button></div>`)}
 const scTotal=()=>SC.lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
-async function doScan(file){
- openOv(`<h2 style="margin-top:0">جاري حفظ الصورة وقراءة الفاتورة…</h2><p class="mut">يأخذ عادة من 10 إلى 40 ثانية. لا تقفل الصفحة.</p>`);
- PIMG=null;PUP=null;try{shrink(file).then(saveImg).catch(()=>{})}catch{}
+let LASTFILE=null;
+async function doScan(file,retry){LASTFILE=file;
+ openOv(`<h2 style="margin-top:0">جاري ${retry?'إعادة':''} قراءة الفاتورة…</h2><p class="mut">يأخذ عادة من 10 إلى 40 ثانية. لا تقفل الصفحة.</p>`);
+ if(!retry){PIMG=null;PUP=null;try{shrink(file).then(saveImg).catch(()=>{})}catch{}}
  try{const key=getSet('key');if(!key)throw{code:'nokey',message:'ما في مفتاح Gemini. حطّه من الإعدادات (رمز الترس فوق) عشان التطبيق يقرأ الفواتير.'};
   const blob=await shrink(file);const up=PUP||saveImg(blob);const K=SCK,names=S.parties.filter(p=>p.kind===K).map(p=>p.name);
   const prompt=`You are reading an invoice photographed in a food and spices shop in Yemen (تموينات هشام البكالي). It may be Arabic, printed or handwritten. Currency is Yemeni rial.
@@ -466,12 +467,15 @@ Known ${K==='s'?'suppliers':'customers'} (use the exact known name if it is one 
   const r=await gemini(key,prompt,blob);const img=await up;
   const lines=(r?.items||[]).map(l=>({name:String(l.name||''),qty:num(l.qty)||1,price:num(l.price)}));
   const sup=(r?.party||r?.supplier||r?.customer)?String(r.party||r.supplier||r.customer):'';const m=sup&&S.parties.find(p=>p.kind===K&&(p.name===sup||p.name.includes(sup)||sup.includes(p.name)));
-  SC={kind:K,pid:m?m.id:(sup?'__new':''),newName:sup,date:/^\d{4}-\d\d-\d\d$/.test(r?.date||'')?r.date:S.day,no:r?.invoice_no?String(r.invoice_no):'',lines:lines.length?lines:[{name:'',qty:1,price:0}],read:num(r?.total),img};
+  SC={kind:K,pid:m?m.id:(sup?'__new':''),newName:sup,date:/^\d{4}-\d\d-\d\d$/.test(r?.date||'')?r.date:S.day,no:r?.invoice_no?String(r.invoice_no):'',lines:lines.length?lines:[{name:'',qty:1,price:0}],empty:!lines.length,read:num(r?.total),img};
   review()
- }catch(e){try{PIMG=await PUP}catch{}openOv(`<h2 style="margin-top:0">تعذرت القراءة</h2><p>${esc(e?.message||'حدث خطأ.')}</p><p class="mut">تقدر تسجّلها يدوياً، والصورة بتنحفظ معها.</p><div class="btns"><button data-a="close">إغلاق</button><button class="pri" data-a="manualimg">تسجيل يدوي${PIMG?' مع الصورة':''}</button></div>`)}
+ }catch(e){try{PIMG=await PUP}catch{}openOv(`<h2 style="margin-top:0">تعذرت القراءة</h2><p>${esc(e?.message||'حدث خطأ.')}</p><p class="mut">تقدر تعيد المحاولة، أو تكتب الأصناف بنفسك والصورة قدامك.</p>
+ <div style="display:grid;gap:8px;margin-top:12px"><button class="pri" data-a="rescan">إعادة المحاولة</button><button data-a="manuallines">كتابة الأصناف يدوياً</button><button data-a="close">إغلاق</button></div>`)}
 }
 function review(){const K=SC.kind||'s',W=K==='s'?'المورد':'العميل',ps=S.parties.filter(p=>p.kind===K).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
  openOv(`<h2 style="margin-top:0">راجع الفاتورة قبل الحفظ</h2><p class="mut" style="margin:0">صحّح أي رقم أو اسم غلط. الحفظ يرحّل المبلغ لحساب ${W} ويحدّث أسعار الأصناف.</p>
+ ${SC.img?`<button type="button" data-a="img" data-v="${esc(SC.img)}" style="padding:0;background:none;display:block;margin:10px 0 0"><img data-img="${esc(SC.img)}" alt="صورة الفاتورة" style="max-height:180px;max-width:100%;border-radius:8px;border:1px solid var(--line)"></button>`:''}
+ ${SC.empty?'<p style="color:var(--gold);margin:8px 0 0">ما قدر يقرأ أصناف من الصورة. اكتبها تحت.</p>':''}
  <label for="sc-kind">نوع الفاتورة</label><select id="sc-kind"><option value="s"${K==='s'?' selected':''}>فاتورة مورد (مشتريات آجل)</option><option value="c"${K==='c'?' selected':''}>فاتورة عميل (بيع آجل)</option></select>
  <label for="sc-pid">${W}</label><select id="sc-pid">${SC.pid?'':'<option value="">— اختر —</option>'}${ps.map(p=>`<option value="${esc(p.id)}"${p.id===SC.pid?' selected':''}>${esc(p.name)}</option>`).join('')}<option value="__new"${SC.pid==='__new'?' selected':''}>+ ${K==='s'?'مورد':'عميل'} جديد…</option></select>
  <div id="sc-newwrap"${SC.pid==='__new'?'':' hidden'}><label for="sc-new">اسم ${W} الجديد</label><input id="sc-new" value="${esc(SC.newName)}"></div>
@@ -586,7 +590,7 @@ function repText(){const m=S.month,inM=t=>t.date.startsWith(m),s=sums(inM),sm=ty
  `\n\nإجمالي الداخل: ${fmt(s.in)}\nإجمالي الخارج: ${fmt(s.out)}\n*صافي الصندوق: ${fmt(s.in-s.out)}*\n\nلك عند العملاء: ${fmt(rec)}\nعليك للموردين: ${fmt(pay)}`}
 
 /* ---------- التحديث التلقائي ---------- */
-const APP_V=12;
+const APP_V=13;
 const MIRRORS=['https://raw.githubusercontent.com/albkalyhsan-droid/albakali-shop/main/','https://cdn.jsdelivr.net/gh/albkalyhsan-droid/albakali-shop@main/','https://albkalyhsan-droid.github.io/albakali-shop/'];
 const tfetch=(u,ms)=>{const c=new AbortController();const k=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal,cache:'no-store'}).finally(()=>clearTimeout(k))};
 async function checkUpdate(manual){
@@ -628,8 +632,12 @@ const A={
   if(window.Capacitor){try{await navigator.clipboard.writeText(txt);toast('تم نسخ النسخة الاحتياطية. الصقها في الواتساب واحفظها.')}catch{toast('ما قدرت أنسخ')}return}
   const blob=new Blob([txt],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='نسخة-البكالي-'+today()+'.json';a.click()},
  import:()=>{const f=$('#impfile');f.value='';f.click()},
+ rescan:()=>{if(LASTFILE)doScan(LASTFILE,true)},
+ manuallines:async()=>{let img=PIMG;try{img=img||await PUP}catch{}SC={kind:SCK,pid:'',newName:'',date:S.day,no:'',lines:[{name:'',qty:1,price:0},{name:'',qty:1,price:0},{name:'',qty:1,price:0}],read:0,img};review()},
  manualimg:()=>{const im=PIMG;closeOv();txForm(SCK==='c'?'debt':'purchase',im?{img:im}:null)},
- img:v=>openOv(`<img class="full" data-img="${esc(v)}" alt="صورة الفاتورة"><div class="btns"><button type="button" data-a="dlimg" data-v="${esc(v)}">حفظ الصورة في الجوال</button><button type="button" data-a="close">إغلاق</button></div>`),
+ img:v=>{if(SC&&$('#sc-pid')){syncSC();const back=1;openOv(`<img class="full" data-img="${esc(v)}" alt="صورة الفاتورة"><div class="btns"><button type="button" data-a="backrev">رجوع للفاتورة</button></div>`);return}A.img0(v)},
+ backrev:()=>review(),
+ img0:v=>openOv(`<img class="full" data-img="${esc(v)}" alt="صورة الفاتورة"><div class="btns"><button type="button" data-a="dlimg" data-v="${esc(v)}">حفظ الصورة في الجوال</button><button type="button" data-a="close">إغلاق</button></div>`),
  dlimg:async v=>{const u=await imgURL(v);if(!u)return toast('الصورة غير موجودة');const a=document.createElement('a');a.href=u;a.download='فاتورة-'+v+'.jpg';a.click()},
  settings:()=>settingsForm(),
  scan:()=>openOv(`<h2 style="margin-top:0">سكان فاتورة</h2><p class="mut" style="margin:0 0 12px">وش نوع الفاتورة؟</p>
