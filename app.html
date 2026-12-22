@@ -410,18 +410,22 @@ const SK='shop-settings-v1';
 function getSet(k){try{return (JSON.parse(localStorage.getItem(SK)||'{}'))[k]||''}catch{return ''}}
 function setSet(o){try{localStorage.setItem(SK,JSON.stringify({...JSON.parse(localStorage.getItem(SK)||'{}'),...o}))}catch{}}
 const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
-async function gemini(key,prompt,blob){
+const INV_SCHEMA={type:'OBJECT',properties:{party:{type:'STRING',nullable:true},date:{type:'STRING',nullable:true},invoice_no:{type:'STRING',nullable:true},total:{type:'NUMBER',nullable:true},
+ items:{type:'ARRAY',items:{type:'OBJECT',properties:{name:{type:'STRING'},qty:{type:'NUMBER',nullable:true},unit:{type:'STRING',nullable:true},price:{type:'NUMBER',nullable:true},line_total:{type:'NUMBER',nullable:true}},required:['name']}}},required:['items']};
+let LASTRAW='';
+async function gemini(key,prompt,blob){let noSchema=false;
  const data=await b64(blob);const models=[getSet('model')||'gemini-3.5-flash','gemini-3.6-flash','gemini-flash-latest','gemini-2.5-flash','gemini-flash-lite-latest'].filter((x,i,a)=>a.indexOf(x)===i);let last;
  for(const m of models)for(let at=0;at<3;at++){let res;if(at)await new Promise(r=>setTimeout(r,2500*at));
-  try{res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data}},{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:0}})})}
+  try{res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{inline_data:{mime_type:'image/jpeg',data}},{text:prompt}]}],generationConfig:Object.assign({responseMimeType:'application/json',temperature:0},noSchema?{}:{responseSchema:INV_SCHEMA})})})}
   catch(e){throw{message:'ما في اتصال بالإنترنت، أو Google محجوب على هذه الشبكة.'}}
   if(res.status===404){last={message:'النموذج '+m+' غير متاح'};break}
   if(res.status===503||res.status===500||res.status===502||res.status===504){last={message:'خوادم Google مشغولة الحين ('+res.status+'). جرّب بعد دقيقة.'};if(at<2)continue;break}
   if(res.status===401)throw{message:'Google رفض المفتاح (401). تأكد إنك نسخت المفتاح كامل بزر النسخ، وإذا استمر سوِّ مفتاح جديد من aistudio.google.com/apikey.'};
+  if(res.status===400&&!noSchema){noSchema=true;at--;continue}
   if(res.status===400||res.status===403){const j=await res.json().catch(()=>({}));throw{message:/API key/i.test(j?.error?.message||'')?'مفتاح Gemini غير صحيح. راجعه في الإعدادات.':'رفض Google الطلب: '+(j?.error?.message||res.status)}}
   if(res.status===429)throw{message:'وصلت حد الاستخدام المجاني لليوم أو الدقيقة. جرّب بعد شوي.'};
   if(!res.ok)throw{message:'خطأ من Google ('+res.status+')'};
-  const j=await res.json();const txt=(j?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+  const j=await res.json();const txt=(j?.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');LASTRAW=txt.slice(0,4000);
   try{return JSON.parse(txt.replace(/^```(json)?|```$/g,'').trim())}catch{throw{message:'ما قدر يقرأ الفاتورة بوضوح. صوّرها مرة ثانية بإضاءة أحسن.'}}
  }
  throw last||{message:'تعذرت القراءة'}}
@@ -465,9 +469,15 @@ Return ONLY JSON: {"party": string|null, "date": "YYYY-MM-DD"|null, "invoice_no"
 - Convert Arabic-Indic digits to normal numbers. Do not invent anything; use null or omit what you cannot read.
 Known ${K==='s'?'suppliers':'customers'} (use the exact known name if it is one of them): ${JSON.stringify(names)}`;
   const r=await gemini(key,prompt,blob);const img=await up;
-  const lines=(r?.items||[]).map(l=>({name:String(l.name||''),qty:num(l.qty)||1,price:num(l.price)}));
-  const sup=(r?.party||r?.supplier||r?.customer)?String(r.party||r.supplier||r.customer):'';const m=sup&&S.parties.find(p=>p.kind===K&&(p.name===sup||p.name.includes(sup)||sup.includes(p.name)));
-  SC={kind:K,pid:m?m.id:(sup?'__new':''),newName:sup,date:/^\d{4}-\d\d-\d\d$/.test(r?.date||'')?r.date:S.day,no:r?.invoice_no?String(r.invoice_no):'',lines:lines.length?lines:[{name:'',qty:1,price:0}],empty:!lines.length,read:num(r?.total),img};
+  let R=r;if(Array.isArray(R))R={items:R};R=R?.invoice||R?.data||R||{};
+  const arr=R.items||R.products||R.lines||R['الأصناف']||[];
+  const pick=(o,ks)=>{for(const k of ks)if(o[k]!=null&&o[k]!=='')return o[k];return null};
+  const lines=(Array.isArray(arr)?arr:[]).map(l=>{const name=String(pick(l,['name','item','product','description','الصنف','البيان'])||'').trim();
+   let qty=num(pick(l,['qty','quantity','count','الكمية','العدد']))||1;let price=num(pick(l,['price','unit_price','unitPrice','rate','السعر']));const lt=num(pick(l,['line_total','total','amount','subtotal','الإجمالي','المبلغ']));
+   if(!price&&lt)price=Math.round(lt/qty*100)/100;return {name,qty,price,unit:String(pick(l,['unit','الوحدة'])||'')}}).filter(l=>l.name);
+
+  const sup=(R?.party||R?.supplier||R?.customer)?String(R.party||R.supplier||R.customer):'';const m=sup&&S.parties.find(p=>p.kind===K&&(p.name===sup||p.name.includes(sup)||sup.includes(p.name)));
+  SC={kind:K,pid:m?m.id:(sup?'__new':''),newName:sup,date:/^\d{4}-\d\d-\d\d$/.test(R?.date||'')?R.date:S.day,no:R?.invoice_no?String(R.invoice_no):'',lines:lines.length?lines:[{name:'',qty:1,price:0}],empty:!lines.length,read:num(R?.total),img,raw:LASTRAW};
   review()
  }catch(e){try{PIMG=await PUP}catch{}openOv(`<h2 style="margin-top:0">تعذرت القراءة</h2><p>${esc(e?.message||'حدث خطأ.')}</p><p class="mut">تقدر تعيد المحاولة، أو تكتب الأصناف بنفسك والصورة قدامك.</p>
  <div style="display:grid;gap:8px;margin-top:12px"><button class="pri" data-a="rescan">إعادة المحاولة</button><button data-a="manuallines">كتابة الأصناف يدوياً</button><button data-a="close">إغلاق</button></div>`)}
@@ -476,6 +486,7 @@ function review(){const K=SC.kind||'s',W=K==='s'?'المورد':'العميل',p
  openOv(`<h2 style="margin-top:0">راجع الفاتورة قبل الحفظ</h2><p class="mut" style="margin:0">صحّح أي رقم أو اسم غلط. الحفظ يرحّل المبلغ لحساب ${W} ويحدّث أسعار الأصناف.</p>
  ${SC.img?`<button type="button" data-a="img" data-v="${esc(SC.img)}" style="padding:0;background:none;display:block;margin:10px 0 0"><img data-img="${esc(SC.img)}" alt="صورة الفاتورة" style="max-height:180px;max-width:100%;border-radius:8px;border:1px solid var(--line)"></button>`:''}
  ${SC.empty?'<p style="color:var(--gold);margin:8px 0 0">ما قدر يقرأ أصناف من الصورة. اكتبها تحت.</p>':''}
+ ${SC.raw?`<details style="margin-top:8px"><summary class="mut" style="font-size:13px">اللي قرأه Google (للتشخيص)</summary><pre dir="ltr" style="white-space:pre-wrap;font-size:12px;max-height:160px;overflow:auto;background:#110f0c;padding:8px;border-radius:8px">${esc(SC.raw)}</pre></details>`:''}
  <label for="sc-kind">نوع الفاتورة</label><select id="sc-kind"><option value="s"${K==='s'?' selected':''}>فاتورة مورد (مشتريات آجل)</option><option value="c"${K==='c'?' selected':''}>فاتورة عميل (بيع آجل)</option></select>
  <label for="sc-pid">${W}</label><select id="sc-pid">${SC.pid?'':'<option value="">— اختر —</option>'}${ps.map(p=>`<option value="${esc(p.id)}"${p.id===SC.pid?' selected':''}>${esc(p.name)}</option>`).join('')}<option value="__new"${SC.pid==='__new'?' selected':''}>+ ${K==='s'?'مورد':'عميل'} جديد…</option></select>
  <div id="sc-newwrap"${SC.pid==='__new'?'':' hidden'}><label for="sc-new">اسم ${W} الجديد</label><input id="sc-new" value="${esc(SC.newName)}"></div>
@@ -590,7 +601,7 @@ function repText(){const m=S.month,inM=t=>t.date.startsWith(m),s=sums(inM),sm=ty
  `\n\nإجمالي الداخل: ${fmt(s.in)}\nإجمالي الخارج: ${fmt(s.out)}\n*صافي الصندوق: ${fmt(s.in-s.out)}*\n\nلك عند العملاء: ${fmt(rec)}\nعليك للموردين: ${fmt(pay)}`}
 
 /* ---------- التحديث التلقائي ---------- */
-const APP_V=13;
+const APP_V=14;
 const MIRRORS=['https://raw.githubusercontent.com/albkalyhsan-droid/albakali-shop/main/','https://cdn.jsdelivr.net/gh/albkalyhsan-droid/albakali-shop@main/','https://albkalyhsan-droid.github.io/albakali-shop/'];
 const tfetch=(u,ms)=>{const c=new AbortController();const k=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal,cache:'no-store'}).finally(()=>clearTimeout(k))};
 async function checkUpdate(manual){
@@ -647,14 +658,15 @@ const A={
  scango:v=>{SCK=v==='c'?'c':'s';closeOv();const f=$('#scanfile');f.value='';f.click()},
  addline:()=>{syncSC();SC.lines.push({name:'',qty:1,price:0});review()},
  rmline:v=>{syncSC();SC.lines.splice(+v,1);if(!SC.lines.length)SC.lines.push({name:'',qty:1,price:0});review()},
- savescan:async()=>{syncSC();const lines=SC.lines.filter(l=>l.name.trim()&&l.qty*l.price>0);const tot=lines.reduce((a,l)=>a+l.qty*l.price,0);
-  if(!tot)return toast('ما في أصناف بمبالغ');let pid=SC.pid;
+ savescan:async()=>{syncSC();const named=SC.lines.filter(l=>l.name.trim());const lines=named;let tot=lines.reduce((a,l)=>a+(+l.qty||0)*(+l.price||0),0);
+  if(!tot&&SC.read)tot=SC.read;
+  if(!named.length)return toast('اكتب صنف واحد على الأقل');if(!tot)return toast('اكتب أسعار الأصناف');let pid=SC.pid;
   const K=SC.kind||'s',W=K==='s'?'المورد':'العميل';
   if(pid==='__new'){const n=SC.newName.trim();if(!n)return toast('اكتب اسم '+W);const ex=S.parties.find(p=>p.kind===K&&p.name===n);if(ex)pid=ex.id;else{const np={id:uid(),kind:K,name:n,opening:0,at:Date.now()};await put('parties',np);pid=np.id}}
   if(!pid)return toast('اختر '+W);
   const t={id:uid(),type:K==='s'?'purchase':'debt',date:SC.date||S.day,pid,amount:tot,note:SC.no?'فاتورة رقم '+SC.no:'فاتورة مصوّرة',lines:lines.map(l=>({name:l.name.trim(),qty:l.qty,price:l.price})),at:Date.now()};if(SC.img)t.img=SC.img;
   closeOv();await put('tx',t);
-  const F=K==='s'?'buy':'sell';for(const l of t.lines){const it=S.items.find(i=>i.name===l.name);if(it){if(it[F]!==l.price)await put('items',{...it,[F]:l.price})}else await put('items',{id:uid(),name:l.name,unit:'',buy:K==='s'?l.price:0,sell:K==='s'?0:l.price})}
+  const F=K==='s'?'buy':'sell';for(const l of t.lines){const it=S.items.find(i=>i.name===l.name);if(it){if(l.price>0&&it[F]!==l.price)await put('items',{...it,[F]:l.price})}else await put('items',{id:uid(),name:l.name,unit:'',buy:K==='s'?l.price:0,sell:K==='s'?0:l.price})}
   toast('تم الترحيل لحساب '+party(pid)?.name)},
  backup:()=>A.export(),
  call:v=>{const p=party(v);if(p?.phone)openExt('tel:+'+intl(p.phone))},
