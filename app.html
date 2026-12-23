@@ -277,9 +277,9 @@ const LK='shop-ledger-v1';
 function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LK)||'{}');for(const k of['parties','tx','items'])S[k]=d[k]||[]}catch{}}
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify({parties:S.parties,tx:S.tx,items:S.items}))}catch{}}
 async function put(col,o){const a=S[col],i=a.findIndex(x=>x.id===o.id);if(i<0)a.push(o);else a[i]=o;render();
- if(db){try{await db.doc(col+'/'+o.id).set(o)}catch(e){toast('لم يتم الحفظ، حاول مرة ثانية')}}else saveLocal()}
+ if(db){try{await db.doc(col+'/'+o.id).set(o)}catch(e){toast('لم يتم الحفظ، حاول مرة ثانية')}}else{saveLocal();syncMark(col,o.id)}}
 async function del(col,id){S[col]=S[col].filter(x=>x.id!==id);render();
- if(db){try{await db.doc(col+'/'+id).delete()}catch(e){toast('لم يتم الحذف')}}else saveLocal()}
+ if(db){try{await db.doc(col+'/'+id).delete()}catch(e){toast('لم يتم الحذف')}}else{saveLocal();syncMark(col,id)}}
 function setStatus(){}
 
 /* ---------- calc ---------- */
@@ -512,7 +512,10 @@ function settingsForm(){openOv(`<h2 style="margin-top:0">الإعدادات</h2>
  <p class="mut" style="font-size:14px;margin:6px 0">النسخة الحالية: <b class="num">${APP_V}</b>. التطبيق يدوّر على التحديثات لحاله كل ما ينفتح.</p>
  <p id="updst" class="mut" style="font-size:14px;margin:6px 0"></p>
  <div class="btns"><button data-a="checkupd">البحث عن تحديث</button><button class="pri" id="updnow" data-a="updnow" hidden>تطبيق التحديث الآن</button></div>
- <h3 style="margin:8px 0 0">قفل التطبيق</h3>
+ <h3 style="margin:8px 0 0">المزامنة بين الجوالات</h3>
+ <p class="mut" style="font-size:14px;margin:6px 0">${SY.cfg?.code?'شغالة. '+esc(syStatus()):'خلّ أكثر من جوال يشوف نفس الحسابات.'}</p>
+ <div class="btns"><button data-a="syncform">${SY.cfg?.code?'إدارة المزامنة':'إعداد المزامنة'}</button></div>
+ <h3 style="margin:22px 0 0">قفل التطبيق</h3>
  <p class="mut" style="font-size:14px;margin:6px 0">${lockOn()?'القفل مفعّل. التطبيق يطلب الرقم السري لما ينفتح، ولما يرجع له بعد دقيقة.':'خلّ التطبيق يطلب رقم سري لما ينفتح.'}</p>
  <div class="btns"><button data-a="setpin">${lockOn()?'تغيير الرقم السري':'تفعيل الرقم السري'}</button>${lockOn()?`<button data-a="bio">${getSet('bio')?'إيقاف البصمة':'تفعيل البصمة'}</button>`:''}</div>${lockOn()?'<div class="btns"><button data-a="locknow">قفل الحين</button><button class="danger" data-a="delpin">إلغاء القفل</button></div>':''}
  <h3 style="margin:22px 0 0">الطابعة الحرارية</h3>
@@ -693,7 +696,7 @@ function repText(){const m=S.month,inM=t=>t.date.startsWith(m),s=sums(inM),sm=ty
  `\n\nإجمالي الداخل: ${fmt(s.in)}\nإجمالي الخارج: ${fmt(s.out)}\n*صافي الصندوق: ${fmt(s.in-s.out)}*\n\nلك عند العملاء: ${fmt(rec)}\nعليك للموردين: ${fmt(pay)}`}
 
 /* ---------- التحديث التلقائي ---------- */
-const APP_V=16;
+const APP_V=17;
 const MIRRORS=['https://raw.githubusercontent.com/albkalyhsan-droid/albakali-shop/main/','https://cdn.jsdelivr.net/gh/albkalyhsan-droid/albakali-shop@main/','https://albkalyhsan-droid.github.io/albakali-shop/'];
 const tfetch=(u,ms)=>{const c=new AbortController();const k=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal,cache:'no-store'}).finally(()=>clearTimeout(k))};
 async function checkUpdate(manual){
@@ -762,6 +765,94 @@ async function pickPrinter(){const P=NP('BtPrinter');if(!P)return toast('الط�
  try{const r=await P.list();const ds=r?.devices||[];if(!ds.length)return toast('ما في أجهزة بلوتوث مقترنة. اقرن الطابعة من إعدادات البلوتوث في الجوال أول.');
   openOv(`<h2 style="margin-top:0">اختر الطابعة</h2>${ds.map(d=>`<button class="prow" data-a="setprinter" data-v="${esc(d.address)}" data-n="${esc(d.name||'')}"><b>${esc(d.name||'بدون اسم')}</b><span class="num mut">${esc(d.address)}</span></button>`).join('')}<div class="btns"><button data-a="settings">رجوع</button></div>`)}
  catch(e){toast(/off/i.test(String(e?.message||e))?'افتح البلوتوث في الجوال أول':'ما قدرت أقرأ أجهزة البلوتوث: '+String(e?.message||e).slice(0,60))}}
+
+
+/* ---------- المزامنة بين الجوالات (Firebase) ---------- */
+const SY={get cfg(){try{return JSON.parse(localStorage.getItem('sync_cfg')||'null')}catch{return null}},set cfg(v){try{v?localStorage.setItem('sync_cfg',JSON.stringify(v)):localStorage.removeItem('sync_cfg')}catch{}},
+ busy:false,last:'',err:'',timer:null};
+function syncDirty(){try{return new Set(JSON.parse(localStorage.getItem('sync_dirty')||'[]'))}catch{return new Set()}}
+function syncSaveDirty(d){try{localStorage.setItem('sync_dirty',JSON.stringify([...d]))}catch{}}
+function syncMark(col,id){const c=SY.cfg;if(!c?.code)return;const d=syncDirty();d.add(col+':'+id);syncSaveDirty(d);clearTimeout(SY.timer);SY.timer=setTimeout(()=>syncNow().catch(()=>{}),2500)}
+async function fbToken(c){let t=null;try{t=JSON.parse(localStorage.getItem('sync_tok')||'null')}catch{}
+ if(t&&t.exp>Date.now()+60000)return t.id;
+ let r,j;
+ if(t?.rt){r=await tfetch2('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(c.k),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(t.rt)});
+  if(r.ok){j=await r.json();t={id:j.id_token,rt:j.refresh_token,exp:Date.now()+(+j.expires_in||3600)*1000};localStorage.setItem('sync_tok',JSON.stringify(t));return t.id}}
+ r=await tfetch2('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+encodeURIComponent(c.k),{method:'POST',headers:{'Content-Type':'application/json'},body:'{"returnSecureToken":true}'});
+ j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(fbErr(j,r.status,'auth'));
+ t={id:j.idToken,rt:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000};localStorage.setItem('sync_tok',JSON.stringify(t));return t.id}
+function fbErr(j,st,where){const m=j?.error?.message||j?.[0]?.error?.message||'';
+ if(/ADMIN_ONLY_OPERATION|OPERATION_NOT_ALLOWED/.test(m))return 'الدخول المجهول (Anonymous) مو مفعّل في Firebase. فعّله من Authentication.';
+ if(/API key not valid|API_KEY_INVALID/i.test(m))return 'مفتاح Firebase (apiKey) غلط.';
+ if(st===403||/PERMISSION_DENIED|permission/i.test(m))return 'قواعد Firestore ترفض. الصق القواعد من الخطوات وانشرها (Publish).';
+ if(st===404||/NOT_FOUND|database.*does not exist/i.test(m))return 'قاعدة Firestore مو منشأة، أو معرّف المشروع (projectId) غلط.';
+ return (where==='auth'?'تسجيل الدخول: ':'')+'خطأ '+st+(m?': '+m.slice(0,90):'')}
+function tfetch2(u,o,ms=15000){const c=new AbortController();const k=setTimeout(()=>c.abort(),ms);return fetch(u,{...o,signal:c.signal,cache:'no-store'}).catch(e=>{throw new Error(e.name==='AbortError'?'انتهت مهلة الاتصال — يمكن Google محجوب على هذي الشبكة':'ما في اتصال بالإنترنت أو Google محجوب')}).finally(()=>clearTimeout(k))}
+const fbBase=c=>`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(c.p)}/databases/(default)/documents`;
+const fbDocName=(c,col,id)=>`projects/${c.p}/databases/(default)/documents/shops/${c.code}/recs/${col}_${id}`;
+async function fbCommit(c,tok,writes){for(let i=0;i<writes.length;i+=400){
+ const r=await tfetch2(fbBase(c)+':commit',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({writes:writes.slice(i,i+400)})},30000);
+ if(!r.ok)throw new Error(fbErr(await r.json().catch(()=>({})),r.status))}}
+function fbWrite(c,col,id){const o=S[col].find(x=>x.id===id);
+ return {update:{name:fbDocName(c,col,id),fields:{c:{stringValue:col},d:{stringValue:o?JSON.stringify(o):''},del:{booleanValue:!o}}},updateTransforms:[{fieldPath:'u',setToServerValue:'REQUEST_TIME'}]}}
+async function fbPull(c,tok){let cur=null;try{cur=JSON.parse(localStorage.getItem('sync_cur')||'null')}catch{}
+ const dirty=syncDirty();let changed=0,got=0;
+ for(let page=0;page<40;page++){
+  const q={structuredQuery:{from:[{collectionId:'recs'}],orderBy:[{field:{fieldPath:'u'},direction:'ASCENDING'},{field:{fieldPath:'__name__'},direction:'ASCENDING'}],limit:300}};
+  if(cur)q.structuredQuery.startAt={values:[{timestampValue:cur.u},{referenceValue:cur.n}],before:false};
+  const r=await tfetch2(fbBase(c)+'/shops/'+c.code+':runQuery',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(q)},30000);
+  const j=await r.json().catch(()=>[]);if(!r.ok)throw new Error(fbErr(j,r.status));
+  const docs=j.filter(x=>x.document).map(x=>x.document);got+=docs.length;
+  for(const d of docs){const f=d.fields||{},col=f.c?.stringValue,id=d.name.split('/').pop().slice((col||'').length+1);
+   if(!['parties','tx','items'].includes(col)||dirty.has(col+':'+id))continue;
+   if(f.del?.booleanValue){const n=S[col].length;S[col]=S[col].filter(x=>x.id!==id);if(S[col].length!==n)changed++}
+   else{try{const o=JSON.parse(f.d?.stringValue||'null');if(o){const a=S[col],i=a.findIndex(x=>x.id===o.id);if(i<0)a.push(o);else a[i]=o;changed++}}catch{}}}
+  if(docs.length){const L=docs[docs.length-1];cur={u:L.fields?.u?.timestampValue,n:L.name};localStorage.setItem('sync_cur',JSON.stringify(cur))}
+  if(docs.length<300)break}
+ return {changed,got}}
+async function syncNow(manual){const c=SY.cfg;if(!c?.code||SY.busy)return;SY.busy=true;
+ try{const tok=await fbToken(c);const d=syncDirty();
+  if(d.size){const keys=[...d];await fbCommit(c,tok,keys.map(k=>{const [col,id]=k.split(':');return fbWrite(c,col,id)}));const d2=syncDirty();keys.forEach(k=>d2.delete(k));syncSaveDirty(d2)}
+  const {changed}=await fbPull(c,tok);if(changed){saveLocal();if(ov.hidden)render()}
+  SY.last=new Date().toTimeString().slice(0,5);SY.err='';if(manual)toast('تمت المزامنة'+(changed?' — وصل '+changed+' تحديث':''))}
+ catch(e){SY.err=String(e.message||e);if(manual)toast('فشلت المزامنة: '+SY.err)}
+ finally{SY.busy=false;const st=$('#syst');if(st)st.textContent=syStatus()}}
+const syStatus=()=>SY.err?'آخر خطأ: '+SY.err:SY.last?'آخر مزامنة: '+SY.last:'ما صارت مزامنة بعد';
+const linkCode=c=>'ALB1.'+btoa(JSON.stringify({k:c.k,p:c.p,c:c.code}));
+function parseLink(t){const m=String(t||'').trim().match(/ALB1\.([A-Za-z0-9+/=]+)/);if(!m)return null;try{const o=JSON.parse(atob(m[1]));return o.k&&o.p&&o.c?{k:o.k,p:o.p,code:o.c}:null}catch{return null}}
+const FB_RULES=`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /shops/{shop}/recs/{rec} {
+      allow read, write: if request.auth != null && shop.size() >= 24;
+    }
+  }
+}`;
+function syncForm(){const c=SY.cfg;
+ if(c?.code)return openOv(`<h2 style="margin-top:0">المزامنة بين الجوالات</h2><p style="color:#9fd49a;margin:0">المزامنة شغالة على هذا الجوال.</p><p class="mut" id="syst" style="font-size:14px">${esc(syStatus())}</p>
+  <div class="btns"><button class="pri" data-a="syncnow">مزامنة الحين</button></div>
+  <h3 style="margin:18px 0 4px">ربط جوال ثاني</h3><p class="mut" style="font-size:14px;margin:0 0 8px">أرسل هذا الرمز للجوال الثاني، ويلصقه عنده في: الإعدادات ← المزامنة ← ربط بجوال آخر. <b>لا ترسله لأحد غريب</b>، لأن أي واحد معه الرمز يشوف حسابات المحل.</p>
+  <textarea readonly rows="3" dir="ltr" style="width:100%;font:12px monospace;padding:8px;border:1px solid var(--line);border-radius:10px;background:#110f0c;color:var(--ink)">${esc(linkCode(c))}</textarea>
+  <div class="btns"><button data-a="sharelink">مشاركة الرمز</button></div>
+  <div class="btns"><button data-a="settings">رجوع</button><button class="danger" data-a="syncoff">إيقاف المزامنة</button></div>`);
+ openOv(`<h2 style="margin-top:0">المزامنة بين الجوالات</h2>
+ <p class="mut" style="font-size:14px;margin:0">عشان أكثر من جوال يشوف نفس الحسابات. البيانات تنحفظ في حسابكم على Firebase من Google (مجاني). صور الفواتير ما تتزامن.</p>
+ <h3 style="margin:16px 0 4px">الجوال الثاني؟</h3>
+ <label for="sy-link">إذا عندك رمز ربط من الجوال الأول، الصقه هنا</label><textarea id="sy-link" rows="2" dir="ltr" style="width:100%;font:12px monospace;padding:8px;border:1px solid var(--line);border-radius:10px;background:#110f0c;color:var(--ink)"></textarea>
+ <div class="btns"><button class="pri" data-a="synclink">ربط بجوال آخر</button></div>
+ <h3 style="margin:22px 0 4px">الجوال الأول (مرة وحدة)</h3>
+ <details><summary style="color:var(--gold)">خطوات تجهيز Firebase</summary><ol style="font-size:14px;padding-inline-start:18px;line-height:1.7">
+ <li>افتح <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a> بحساب Gmail ← <b>Create a project</b> ← اكتب اسم مثل albakali ← وقّف Google Analytics ← Create.</li>
+ <li>من القائمة: <b>Build ← Firestore Database ← Create database</b> ← اختر موقع قريب (مثل eur3 أو me-central2) ← <b>Start in production mode</b> ← Create.</li>
+ <li>في Firestore افتح تبويب <b>Rules</b>، امسح الموجود والصق القواعد اللي تحت، واضغط <b>Publish</b>.</li>
+ <li><b>Build ← Authentication ← Get started ← Anonymous</b> ← فعّله ← Save.</li>
+ <li>الترس ⚙ جنب Project Overview ← <b>Project settings</b> ← تحت Your apps اضغط أيقونة الويب <b>&lt;/&gt;</b> ← سمّه أي اسم ← Register. انسخ قيمة <b>apiKey</b> وقيمة <b>projectId</b> والصقهم تحت.</li></ol>
+ <pre dir="ltr" style="white-space:pre-wrap;font-size:12px;background:#110f0c;padding:8px;border-radius:8px">${esc(FB_RULES)}</pre><button data-a="copyrules">نسخ القواعد</button></details>
+ <label for="sy-k">apiKey</label><input id="sy-k" dir="ltr" autocomplete="off" value="${esc(getSet('fb_k'))}">
+ <label for="sy-p">projectId</label><input id="sy-p" dir="ltr" autocomplete="off" value="${esc(getSet('fb_p'))}">
+ <p class="mut" id="sytest" style="font-size:14px"></p>
+ <div class="btns"><button data-a="synctest">اختبار الاتصال</button><button class="pri" data-a="syncstart">تفعيل المزامنة</button></div>
+ <div class="btns"><button data-a="settings">رجوع</button></div>`)}
 
 const A={
  go:v=>{S.view=v;S.q='';window.scrollTo(0,0);render()},
@@ -832,6 +923,25 @@ const A={
   catch(e){if(!/cancel/i.test(String(e?.message||e)))toast('ما قدرت أفتح جهات الاتصال: '+String(e?.message||e).slice(0,80))}},
  pickone:v=>{const c=CL[+v];if(c&&CLcb)CLcb(c.n,c.t)},
  checkupd:()=>checkUpdate(true),
+ syncform:()=>syncForm(),
+ syncnow:()=>syncNow(true),
+ copyrules:async()=>{try{await navigator.clipboard.writeText(FB_RULES);toast('تم نسخ القواعد')}catch{toast('ما قدرت أنسخ، انسخها بيدك')}},
+ synctest:async()=>{const k=$('#sy-k').value.trim(),p=$('#sy-p').value.trim(),o=$('#sytest');setSet({fb_k:k,fb_p:p});if(!k||!p)return toast('الصق apiKey و projectId');
+  const c={k,p,code:'conntest-'+uid()+uid()};o.textContent='جاري الاختبار…';const t0=Date.now();
+  try{localStorage.removeItem('sync_tok');const tok=await fbToken(c);await fbCommit(c,tok,[{update:{name:fbDocName(c,'tx','ping'),fields:{c:{stringValue:'ping'},d:{stringValue:'ok'},del:{booleanValue:false}}},updateTransforms:[{fieldPath:'u',setToServerValue:'REQUEST_TIME'}]}]);
+   const r=await tfetch2(fbBase(c)+'/shops/'+c.code+':runQuery',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({structuredQuery:{from:[{collectionId:'recs'}],limit:1}})});
+   const j=await r.json();if(!r.ok||!j.some(x=>x.document))throw new Error(fbErr(j,r.status));
+   o.innerHTML='<span style="color:#9fd49a">✓ الاتصال ناجح ('+((Date.now()-t0)/1000).toFixed(1)+' ثانية). تقدر تفعّل المزامنة.</span>'}
+  catch(e){o.innerHTML='<span class="neg">✗ '+esc(String(e.message||e))+'</span>'}},
+ syncstart:async()=>{const k=$('#sy-k').value.trim(),p=$('#sy-p').value.trim();if(!k||!p)return toast('الصق apiKey و projectId');setSet({fb_k:k,fb_p:p});
+  const c={k,p,code:(uid()+uid()+uid()+uid()).replace(/[^a-z0-9]/gi,'').slice(0,32)};if(c.code.length<24)c.code+=uid()+uid();
+  SY.cfg=c;localStorage.removeItem('sync_cur');const d=new Set();for(const col of['parties','tx','items'])for(const o of S[col])d.add(col+':'+o.id);syncSaveDirty(d);
+  toast('جاري رفع البيانات…');await syncNow(true);syncForm()},
+ synclink:async()=>{const c=parseLink($('#sy-link').value);if(!c)return toast('الرمز غير صالح. انسخه كامل من الجوال الأول.');
+  SY.cfg=c;localStorage.removeItem('sync_cur');localStorage.removeItem('sync_tok');const d=new Set();for(const col of['parties','tx','items'])for(const o of S[col])d.add(col+':'+o.id);syncSaveDirty(d);
+  toast('جاري جلب البيانات من الجوال الأول…');await syncNow(true);syncForm()},
+ sharelink:()=>{const c=SY.cfg;if(c)shareText(linkCode(c),'رمز ربط تطبيق البكالي')},
+ syncoff:()=>{if(armed!=='syoff'){armed='syoff';return toast('اضغط مرة ثانية لإيقاف المزامنة على هذا الجوال (بياناتك تبقى)')}armed=null;SY.cfg=null;['sync_dirty','sync_cur','sync_tok'].forEach(k=>localStorage.removeItem(k));toast('توقفت المزامنة');syncForm()},
  posscan:async()=>{const c=await scanBarcode();if(!c)return;const it=S.items.find(i=>i.bc===c);if(it){A.posadd(it.id);toast('انضاف: '+it.name)}else{POS.q='';toast('الباركود '+c+' مو مربوط بصنف. افتح الصنف من الأصناف وامسح باركوده.')}},
  itemscan:async()=>{const c=await scanBarcode();if(c){const e=$('#i-bc');if(e)e.value=c}},
  listscan:async()=>{const c=await scanBarcode();if(!c)return;const it=S.items.find(i=>i.bc===c);if(it)itemForm(it);else{toast('صنف جديد بهذا الباركود');itemForm({bc:c})}},
@@ -872,7 +982,7 @@ const A={
  remsend:v=>{const p=party(v),m=$('#rmsg')?.value||'';closeOv();if(p?.phone)openExt('https://wa.me/'+intl(p.phone)+'?text='+encodeURIComponent(m))},
  pasterestore:()=>{const raw=($('#s-paste').value||'').trim();let d;try{d=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));if(!Array.isArray(d.tx)||!Array.isArray(d.parties))throw 0}catch{return toast('النص غير صالح. انسخ النسخة الاحتياطية كاملة.')}
   const has=S.tx.length||S.parties.length;if(has&&armed!=='paste'){armed='paste';return toast('عندك بيانات حالية بتنستبدل. اضغط مرة ثانية للتأكيد.')}armed=null;
-  S.parties=d.parties;S.tx=d.tx;S.items=d.items||[];saveLocal();closeOv();render();toast('تم الاسترجاع: '+d.parties.length+' حساب و'+d.tx.length+' قيد')},
+  S.parties=d.parties;S.tx=d.tx;S.items=d.items||[];saveLocal();if(SY.cfg?.code){const dd=syncDirty();for(const col of['parties','tx','items'])for(const o of S[col])dd.add(col+':'+o.id);syncSaveDirty(dd);syncNow()}closeOv();render();toast('تم الاسترجاع: '+d.parties.length+' حساب و'+d.tx.length+' قيد')},
  updnow:()=>location.reload()
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const f=A[b.dataset.a];if(f){e.preventDefault();f(b.dataset.v,b)}});
@@ -883,6 +993,8 @@ $('#scanfile').addEventListener('change',e=>{const f=e.target.files?.[0];if(f)do
 
 /* ---------- boot ---------- */
 mode='local';loadLocal();render();fillCover();showLock();
+setTimeout(()=>syncNow().catch(()=>{}),1500);setInterval(()=>{if(!document.hidden)syncNow().catch(()=>{})},45000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow().catch(()=>{})});
 try{localStorage.setItem('ota_good',String(APP_V))}catch{}
 setTimeout(()=>checkUpdate(false).catch(()=>{}),4000);
 try{navigator.storage?.persist?.()}catch{}
