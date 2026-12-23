@@ -175,6 +175,13 @@ nav.tabs button[aria-current=page]{color:var(--gd);font-weight:700;box-shadow:in
 button.wa{background:#1f7a4a;color:#fff;font-weight:700}
 nav.tabs button{font-size:13px}
 body[data-view=pos] .fab{display:none}
+#lock{position:fixed;inset:0;z-index:80;background:#0c0b09 radial-gradient(100% 50% at 50% 0,#211a0e,#0c0b09 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:20px}
+#lock[hidden]{display:none}#lock img{width:96px;height:96px;border-radius:50%;background:#f8f7f2;box-shadow:0 0 0 3px #0c0b09,0 0 0 4px var(--gold)}
+#lock .ln{font-family:"Aref Ruqaa",serif;font-weight:700;font-size:34px}
+.dots{display:flex;gap:12px;margin:10px 0 18px;min-height:18px}.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--gold)}.dots i.on{background:var(--gold)}
+.dots.bad{animation:shake .4s}@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.kp{display:grid;grid-template-columns:repeat(3,76px);gap:12px}.kp button{height:68px;border-radius:50%;font-size:26px;background:#1a1610;border:1px solid var(--line);color:var(--ink)}
+.kp button[data-k=bio]{font-size:15px;color:var(--gold)}
 .posbtn{width:100%;min-height:56px;margin-top:14px;background:var(--gg);color:#1a1205;font-weight:800;font-size:18px;border-radius:8px}
 .lowbar{width:100%;margin-top:14px;background:#2a1512;color:#ffb3a6;border:1px solid #6b2a22;text-align:start}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#15130f;border:1px solid var(--line);border-radius:10px;padding:4px}
@@ -299,7 +306,7 @@ function txRow(t,showDate){const p=party(t.pid),ty=T[t.type]||{l:t.type};const c
  const cls=t.type==='debt'||t.type==='purchase'?'':c>0?'pos':c<0?'neg':'';
  const lines=t.lines?.length?`<div class="lines">${t.lines.map(l=>`${esc(l.name)}: ${M(l.qty)} × ${M(l.price)} = ${M(l.qty*l.price)}`).join('<br>')}</div>`:'';
  return `<li><div><b>${who||esc(ty.l)}</b><div class="t mut">${esc(ty.l)}${t.no?' رقم '+t.no:''}${t.disc?' · خصم '+fmt(t.disc):''}${t.note?' · '+esc(t.note):''}${showDate?' · '+esc(t.date):''}</div></div><div class="amt ${cls}">${c<0?'−':''}${M(t.amount)}</div>${lines}
- <div class="act">${t.lines?.length&&(t.type==='sale'||t.type==='debt'||t.type==='ret')?`<button data-a="invpdf" data-v="${esc(t.id)}">الفاتورة PDF</button>`:''}${t.type==='pay_in'||t.type==='pay_out'?`<button data-a="voucher" data-v="${esc(t.id)}">${t.type==='pay_in'?'سند قبض':'سند صرف'}</button>`:''}${t.img?`<button data-a="img" data-v="${esc(t.img)}">صورة الفاتورة</button>`:''}<button data-a="edit" data-v="${esc(t.id)}">تعديل</button><button class="danger" data-a="deltx" data-v="${esc(t.id)}">${armed===t.id?'اضغط مرة ثانية للحذف':'حذف'}</button></div></li>`}
+ <div class="act">${(t.lines?.length||t.type==='pay_in'||t.type==='pay_out')&&NP('BtPrinter')?`<button data-a="printtx" data-v="${esc(t.id)}">طباعة</button>`:''}${t.lines?.length&&(t.type==='sale'||t.type==='debt'||t.type==='ret')?`<button data-a="invpdf" data-v="${esc(t.id)}">الفاتورة PDF</button>`:''}${t.type==='pay_in'||t.type==='pay_out'?`<button data-a="voucher" data-v="${esc(t.id)}">${t.type==='pay_in'?'سند قبض':'سند صرف'}</button>`:''}${t.img?`<button data-a="img" data-v="${esc(t.img)}">صورة الفاتورة</button>`:''}<button data-a="edit" data-v="${esc(t.id)}">تعديل</button><button class="danger" data-a="deltx" data-v="${esc(t.id)}">${armed===t.id?'اضغط مرة ثانية للحذف':'حذف'}</button></div></li>`}
 
 /* ---------- نقطة البيع ---------- */
 let POS={lines:[],disc:0,pay:'cash',pid:'',ret:false,q:''};
@@ -316,7 +323,7 @@ function posSumHtml(){const t=posTotal(),d=+POS.disc||0;return `${fmt(Math.max(0
 function posView(){const cs=S.parties.filter(p=>p.kind==='c').sort((a,b)=>a.name.localeCompare(b.name,'ar'));
  return `<div class="seg" style="margin-top:16px"><button data-a="posmode" data-v="0" aria-pressed="${!POS.ret}">فاتورة بيع</button><button data-a="posmode" data-v="1" aria-pressed="${POS.ret}">مرتجع</button></div>
  <h2>${POS.ret?'مرتجع مبيعات':'فاتورة بيع جديدة'}</h2>
- <div class="bar"><input id="pq" placeholder="ابحث عن صنف بالاسم" value="${esc(POS.q)}" autocomplete="off"><button data-a="posfree">+ صنف يدوي</button></div>
+ <div class="bar"><input id="pq" placeholder="ابحث عن صنف بالاسم" value="${esc(POS.q)}" autocomplete="off"><button data-a="posscan" aria-label="مسح باركود">باركود</button><button data-a="posfree">+ صنف يدوي</button></div>
  <div id="pres">${posRes()}</div>
  <h2>الفاتورة (${POS.lines.length})</h2><div class="clh"><span>الصنف</span><span>الكمية</span><span>السعر</span><span>المجموع</span><span></span></div><div id="cart">${posCart()}</div>
  <div class="kv" style="margin-top:12px"><div><label for="pdisc" class="mut">خصم على الفاتورة</label><input id="pdisc" inputmode="decimal" value="${POS.disc||''}"></div><div><span class="mut">الإجمالي</span><b class="num" id="ptot">${posSumHtml()}</b></div></div>
@@ -368,7 +375,7 @@ V.party=()=>{const p=party(S.pid);if(!p){S.view='day';return V.day()}
 function ilist(){const q=S.q.trim(),m=stockMap();const it=S.items.filter(i=>!q||i.name.includes(q)||(i.bc&&i.bc===q)).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
  if(!it.length)return `<div class="empty">${q?'ما في نتيجة':'ما في أصناف بعد. أضفها هنا، أو تنضاف تلقائياً من الفواتير المصوّرة.'}</div>`;
  return `<table><thead><tr><th>الصنف</th><th>الرصيد</th><th>الشراء</th><th>البيع</th></tr></thead><tbody>${it.map(i=>{const q2=m[i.id],low=+i.min>0&&q2<=+i.min;return `<tr data-a="editi" data-v="${esc(i.id)}" style="cursor:pointer"><td><span style="display:flex;align-items:center;gap:8px"><svg class="pi" aria-hidden="true"><use href="#p-${iconFor(i.name)}"/></svg><span><b>${esc(i.name)}</b>${i.unit?`<br><small class="mut">${esc(i.unit)}</small>`:''}</span></span></td><td class="${low?'neg':''}"><b>${M(q2)}</b>${low?'<br><small>قرب يخلص</small>':''}</td><td>${i.buy?M(i.buy):''}</td><td>${i.sell?M(i.sell):''}</td></tr>`}).join('')}</tbody></table>`}
-V.items=()=>{const m=stockMap(),val=S.items.reduce((a,i)=>a+Math.max(0,m[i.id])*(+i.buy||0),0),low=lowItems().length;return `<h2>الأصناف والمخزون</h2><div class="kv"><div><span class="mut">قيمة المخزون (بسعر الشراء)</span><b>${M(val)}</b></div><div><span class="mut">قربت تخلص</span><b class="${low?'neg':''}">${low}</b></div></div><div class="bar"><input id="q" placeholder="بحث عن صنف" value="${esc(S.q)}" aria-label="بحث"><button class="pri" data-a="newi">+ صنف جديد</button></div><div id="list">${ilist()}</div>`};
+V.items=()=>{const m=stockMap(),val=S.items.reduce((a,i)=>a+Math.max(0,m[i.id])*(+i.buy||0),0),low=lowItems().length;return `<h2>الأصناف والمخزون</h2><div class="kv"><div><span class="mut">قيمة المخزون (بسعر الشراء)</span><b>${M(val)}</b></div><div><span class="mut">قربت تخلص</span><b class="${low?'neg':''}">${low}</b></div></div><div class="bar"><input id="q" placeholder="بحث عن صنف" value="${esc(S.q)}" aria-label="بحث"><button data-a="listscan">باركود</button><button class="pri" data-a="newi">+ صنف جديد</button></div><div id="list">${ilist()}</div>`};
 
 V.rep=()=>{const m=S.month,inM=t=>t.date.startsWith(m),s=sums(inM);
  const sale=S.tx.filter(t=>inM(t)&&t.type==='sale').reduce((a,t)=>a+t.amount,0),coll=S.tx.filter(t=>inM(t)&&t.type==='pay_in').reduce((a,t)=>a+t.amount,0),paid=S.tx.filter(t=>inM(t)&&t.type==='pay_out').reduce((a,t)=>a+t.amount,0);
@@ -420,6 +427,7 @@ function partyForm(kind,p){p=p||{};openOv(`<h2 style="margin-top:0">${p.id?'تع
 function itemForm(i){i=i||{};openOv(`<h2 style="margin-top:0">${i.id?'تعديل صنف':'صنف جديد'}</h2><form id="if" data-id="${esc(i.id||'')}">
  <label for="i-name">اسم الصنف</label><input id="i-name" value="${esc(i.name||'')}" autocomplete="off">
  <label for="i-unit">الوحدة (كرتون، كيس، حبة…)</label><input id="i-unit" value="${esc(i.unit||'')}">
+ <label for="i-bc">الباركود</label><div style="display:flex;gap:6px"><input id="i-bc" value="${esc(i.bc||'')}" inputmode="numeric" dir="ltr" autocomplete="off"><button type="button" data-a="itemscan" style="flex:none">مسح</button></div>
  <label for="i-buy">سعر الشراء</label><input id="i-buy" inputmode="decimal" value="${i.buy?esc(i.buy):''}">
  <label for="i-sell">سعر البيع</label><input id="i-sell" inputmode="decimal" value="${i.sell?esc(i.sell):''}">
  ${i.id?`<p style="margin:14px 0 0">الرصيد الحالي: <b class="num">${fmt(stockMap()[i.id])}</b> ${esc(i.unit||'')}</p><label for="i-count">جرد: الكمية الفعلية في المحل (اتركها فاضية إذا ما في تغيير)</label><input id="i-count" inputmode="decimal">`:`<label for="i-oq">الكمية الموجودة الحين (رصيد أول المدة)</label><input id="i-oq" inputmode="decimal">`}
@@ -454,7 +462,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  if(f.id==='pf'){const n=$('#p-name').value.trim();if(!n)return toast('اكتب الاسم');const old=party(f.dataset.id)||{};
   const p={...old,id:old.id||uid(),kind:f.dataset.kind,name:n,phone:$('#p-phone').value.trim(),opening:num($('#p-open').value),at:old.at||Date.now()};closeOv();await put('parties',p);if(!old.id)toast('تمت الإضافة')}
  if(f.id==='if'){const n=$('#i-name').value.trim();if(!n)return toast('اكتب اسم الصنف');const old=S.items.find(x=>x.id===f.dataset.id)||{};
-  const it={...old,id:old.id||uid(),name:n,unit:$('#i-unit').value.trim(),buy:num($('#i-buy').value),sell:num($('#i-sell').value),min:num($('#i-min').value)};
+  const it={...old,id:old.id||uid(),name:n,unit:$('#i-unit').value.trim(),bc:($('#i-bc')?.value||'').trim(),buy:num($('#i-buy').value),sell:num($('#i-sell').value),min:num($('#i-min').value)};
   if(!old.id)it.oq=num($('#i-oq')?.value);
   const cnt=$('#i-count')?.value?.trim();if(old.id&&cnt!==''&&cnt!=null){const cur=stockMap()[old.id];it.adj=(+old.adj||0)+(num(cnt)-cur)}
   closeOv();await put('items',it)}
@@ -504,7 +512,14 @@ function settingsForm(){openOv(`<h2 style="margin-top:0">الإعدادات</h2>
  <p class="mut" style="font-size:14px;margin:6px 0">النسخة الحالية: <b class="num">${APP_V}</b>. التطبيق يدوّر على التحديثات لحاله كل ما ينفتح.</p>
  <p id="updst" class="mut" style="font-size:14px;margin:6px 0"></p>
  <div class="btns"><button data-a="checkupd">البحث عن تحديث</button><button class="pri" id="updnow" data-a="updnow" hidden>تطبيق التحديث الآن</button></div>
- <h3 style="margin:8px 0 0">بيانات المحل</h3>
+ <h3 style="margin:8px 0 0">قفل التطبيق</h3>
+ <p class="mut" style="font-size:14px;margin:6px 0">${lockOn()?'القفل مفعّل. التطبيق يطلب الرقم السري لما ينفتح، ولما يرجع له بعد دقيقة.':'خلّ التطبيق يطلب رقم سري لما ينفتح.'}</p>
+ <div class="btns"><button data-a="setpin">${lockOn()?'تغيير الرقم السري':'تفعيل الرقم السري'}</button>${lockOn()?`<button data-a="bio">${getSet('bio')?'إيقاف البصمة':'تفعيل البصمة'}</button>`:''}</div>${lockOn()?'<div class="btns"><button data-a="locknow">قفل الحين</button><button class="danger" data-a="delpin">إلغاء القفل</button></div>':''}
+ <h3 style="margin:22px 0 0">الطابعة الحرارية</h3>
+ <p class="mut" style="font-size:14px;margin:6px 0">${getSet('printer')?'الطابعة: <b>'+esc(getSet('printername')||getSet('printer'))+'</b>':'اقرن الطابعة من إعدادات البلوتوث في الجوال، وبعدين اخترها هنا.'}</p>
+ <div class="seg"><button data-a="pw" data-v="58" aria-pressed="${getSet('pw')!=='80'}">ورق 58 مم</button><button data-a="pw" data-v="80" aria-pressed="${getSet('pw')==='80'}">ورق 80 مم</button></div>
+ <div class="btns"><button data-a="pickprinter">${getSet('printer')?'تغيير الطابعة':'اختيار الطابعة'}</button>${getSet('printer')?'<button data-a="testprint">طباعة تجربة</button>':''}</div>
+ <h3 style="margin:22px 0 0">بيانات المحل</h3>
  <label for="s-addr">العنوان</label><input id="s-addr" value="${esc(shop('addr'))}">
  <label for="s-phone">رقم الجوال</label><input id="s-phone" inputmode="tel" dir="ltr" value="${esc(shop('phone'))}">
  <div class="btns"><button data-a="showcover">عرض صفحة المحل</button></div>
@@ -678,7 +693,7 @@ function repText(){const m=S.month,inM=t=>t.date.startsWith(m),s=sums(inM),sm=ty
  `\n\nإجمالي الداخل: ${fmt(s.in)}\nإجمالي الخارج: ${fmt(s.out)}\n*صافي الصندوق: ${fmt(s.in-s.out)}*\n\nلك عند العملاء: ${fmt(rec)}\nعليك للموردين: ${fmt(pay)}`}
 
 /* ---------- التحديث التلقائي ---------- */
-const APP_V=15;
+const APP_V=16;
 const MIRRORS=['https://raw.githubusercontent.com/albkalyhsan-droid/albakali-shop/main/','https://cdn.jsdelivr.net/gh/albkalyhsan-droid/albakali-shop@main/','https://albkalyhsan-droid.github.io/albakali-shop/'];
 const tfetch=(u,ms)=>{const c=new AbortController();const k=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal,cache:'no-store'}).finally(()=>clearTimeout(k))};
 async function checkUpdate(manual){
@@ -697,6 +712,56 @@ async function checkUpdate(manual){
    say('تم تنزيل التحديث '+info.v+'.');showApply(manual);return}catch(e){}}
  say('فيه تحديث '+info.v+' لكن ما قدرت أنزّله. جرّب لاحقاً.')}
 function showApply(manual){if(manual){const e=$('#updnow');if(e)e.hidden=false}else toast('وصل تحديث جديد. يتطبق لما تفتح التطبيق مرة ثانية، أو من الإعدادات.')}
+
+
+/* ---------- الباركود والقفل والطابعة ---------- */
+const NP=n=>CAP()?.[n]||null;
+async function scanBarcode(){const B=NP('BarcodeScanner');if(!B){toast('قراءة الباركود تحتاج تثبيت آخر نسخة من ملف التطبيق');return null}
+ try{const av=await B.isGoogleBarcodeScannerModuleAvailable().catch(()=>({available:true}));
+  if(av&&av.available===false){await B.installGoogleBarcodeScannerModule().catch(()=>{});toast('جاري تنزيل أداة الباركود من Google… جرّب بعد دقيقة');return null}
+  const r=await B.scan();return r?.barcodes?.[0]?.rawValue||null}catch(e){if(!/cancel/i.test(String(e?.message||e)))toast('ما قدرت أقرأ الباركود: '+String(e?.message||e).slice(0,60));return null}}
+// --- القفل
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('albakali:'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const lockOn=()=>!!getSet('pin');let PINBUF='',LOCKED=false,HIDDEN_AT=0;
+function showLock(){if(!lockOn())return;LOCKED=true;PINBUF='';let L=$('#lock');if(!L){L=document.createElement('div');L.id='lock';document.body.appendChild(L)}
+ L.innerHTML=`<img src="logo.png" alt=""><div class="ln gt">هشام البكالي</div><p class="mut">أدخل الرقم السري</p><div class="dots" id="pdots"></div><div class="kp">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button data-k="bio" aria-label="البصمة" ${getSet('bio')?'':'style="visibility:hidden"'}>بصمة</button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button></div>`;
+ L.hidden=false;drawDots();if(getSet('bio'))setTimeout(bioUnlock,300)}
+function drawDots(){const d=$('#pdots');if(d)d.innerHTML=Array.from({length:Math.max(4,PINBUF.length)},(_, i)=>`<i class="${i<PINBUF.length?'on':''}"></i>`).join('')}
+function unlock(){LOCKED=false;const L=$('#lock');if(L)L.hidden=true}
+async function bioUnlock(){const B=NP('NativeBiometric');if(!B)return;try{await B.verifyIdentity({reason:'فتح تطبيق البكالي',title:'فتح التطبيق',subtitle:'استخدم البصمة',negativeButtonText:'الرقم السري'});unlock()}catch{}}
+document.addEventListener('click',async e=>{const b=e.target.closest('#lock [data-k]');if(!b)return;const k=b.dataset.k;
+ if(k==='del')PINBUF=PINBUF.slice(0,-1);else if(k==='bio'){bioUnlock();return}else if(PINBUF.length<8)PINBUF+=k;drawDots();
+ if(PINBUF.length>=4&&await sha(PINBUF)===getSet('pin')){unlock()}else if(PINBUF.length>=(+getSet('pinlen')||4)){const d=$('#pdots');d?.classList.add('bad');setTimeout(()=>{PINBUF='';drawDots();d?.classList.remove('bad')},450)}},true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)HIDDEN_AT=Date.now();else if(lockOn()&&!LOCKED&&HIDDEN_AT&&Date.now()-HIDDEN_AT>60000)showLock()});
+// --- الطابعة الحرارية
+function rcCanvas(draw,W){const c=document.createElement('canvas');c.width=W;c.height=4000;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,4000);x.fillStyle='#000';x.direction='rtl';
+ let y=10;const F='"IBM Plex Sans Arabic",sans-serif',sc=W/384;
+ const api={text(t,o={}){const sz=Math.round((o.size||22)*sc);x.font=`${o.bold?700:400} ${sz}px ${o.ruq?'"Aref Ruqaa",serif':F}`;x.textAlign=o.al||'right';const xx=o.al==='center'?W/2:o.al==='left'?8:W-8;
+   let s=String(t);if(o.max){while(x.measureText(s).width>o.max*sc&&s.length>2)s=s.slice(0,-1)}x.fillText(s,xx,y+sz);if(!o.keep)y+=sz+Math.round(8*sc);return sz},
+  row(r,l,o={}){const sz=Math.round((o.size||22)*sc);x.font=`${o.bold?700:400} ${sz}px ${F}`;x.textAlign='right';x.fillText(r,W-8,y+sz);x.textAlign='left';x.direction='ltr';x.fillText(l,8,y+sz);x.direction='rtl';y+=sz+Math.round(8*sc)},
+  line(dash){x.fillRect(8,y+4,W-16,dash?1:2);y+=Math.round(12*sc)},gap(n){y+=Math.round(n*sc)},get y(){return y}};
+ draw(api);const out=document.createElement('canvas');out.width=W;out.height=Math.ceil((y+20)/8)*8;const o=out.getContext('2d');o.fillStyle='#fff';o.fillRect(0,0,W,out.height);o.drawImage(c,0,0);return out}
+function receipt(t){const W=getSet('pw')==='80'?576:384,p=party(t.pid),L=t.lines||[];
+ return rcCanvas(r=>{r.text('تموينات هشام البكالي',{ruq:1,size:34,al:'center',bold:1});r.text('للمواد الغذائية والبهارات والمكسرات',{size:17,al:'center'});r.text(shop('addr'),{size:17,al:'center'});r.text(shop('phone'),{size:19,al:'center'});r.line();
+  const ttl=t.type==='pay_in'?'سند قبض رقم '+vno(t):t.type==='pay_out'?'سند صرف رقم '+vno(t):t.type==='ret'?'مرتجع رقم '+(t.no||''):'فاتورة رقم '+(t.no||'');
+  r.text(ttl,{bold:1,size:24,al:'center'});r.row(t.date,new Date(t.at||Date.now()).toTimeString().slice(0,5),{size:18});if(p)r.text((t.type==='pay_out'?'إلى: ':'العميل: ')+p.name,{size:20});
+  if(t.type==='debt')r.text('البيع: آجل',{size:18});r.line(1);
+  for(const l of L){r.text(l.name,{size:21,bold:1,max:370});r.row('',fmt(l.qty)+' × '+fmt(l.price)+' = '+fmt(l.qty*l.price),{size:20})}
+  if(L.length)r.line(1);if(t.disc){r.row('الخصم',fmt(t.disc),{size:20})}
+  r.row((t.type==='pay_in'?'المبلغ المقبوض':t.type==='pay_out'?'المبلغ المصروف':'الإجمالي')+' (ريال)',fmt(t.amount),{size:26,bold:1});
+  if(p&&(t.type==='pay_in'||t.type==='debt'))r.row('رصيد الحساب (ريال)',fmt(bal(p)),{size:19});
+  r.line();r.text('شكراً لتعاملكم معنا',{size:20,al:'center'});r.gap(30)},W)}
+function escpos(cv){const W=cv.width,H=cv.height,bw=W/8,d=cv.getContext('2d').getImageData(0,0,W,H).data,out=[0x1B,0x40];
+ for(let y0=0;y0<H;y0+=255){const h=Math.min(255,H-y0);out.push(0x1D,0x76,0x30,0x00,bw&255,bw>>8,h&255,h>>8);
+  for(let y=y0;y<y0+h;y++)for(let bx=0;bx<bw;bx++){let v=0;for(let k=0;k<8;k++){const i=(y*W+bx*8+k)*4;if(d[i]*.3+d[i+1]*.59+d[i+2]*.11<150)v|=0x80>>k}out.push(v)}}
+ out.push(0x1B,0x64,4,0x1D,0x56,0x42,0x00);let s='';const u=new Uint8Array(out);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
+async function printTx(t){const P=NP('BtPrinter');if(!P)return toast('الطباعة تحتاج تثبيت آخر نسخة من ملف التطبيق');const addr=getSet('printer');if(!addr){toast('اختر الطابعة من الإعدادات أول');return settingsForm()}
+ try{await Promise.all(['700 30px "Aref Ruqaa"','400 20px "IBM Plex Sans Arabic"','700 20px "IBM Plex Sans Arabic"'].map(f=>document.fonts.load(f,'ف')))}catch{}
+ toast('جاري الطباعة…');try{await P.print({address:addr,data:escpos(receipt(t))});toast('تمت الطباعة')}catch(e){toast('فشلت الطباعة: '+String(e?.message||e).slice(0,70)+'. تأكد إن الطابعة شغالة والبلوتوث مفتوح.')}}
+async function pickPrinter(){const P=NP('BtPrinter');if(!P)return toast('الطباعة تحتاج تثبيت آخر نسخة من ملف التطبيق');
+ try{const r=await P.list();const ds=r?.devices||[];if(!ds.length)return toast('ما في أجهزة بلوتوث مقترنة. اقرن الطابعة من إعدادات البلوتوث في الجوال أول.');
+  openOv(`<h2 style="margin-top:0">اختر الطابعة</h2>${ds.map(d=>`<button class="prow" data-a="setprinter" data-v="${esc(d.address)}" data-n="${esc(d.name||'')}"><b>${esc(d.name||'بدون اسم')}</b><span class="num mut">${esc(d.address)}</span></button>`).join('')}<div class="btns"><button data-a="settings">رجوع</button></div>`)}
+ catch(e){toast(/off/i.test(String(e?.message||e))?'افتح البلوتوث في الجوال أول':'ما قدرت أقرأ أجهزة البلوتوث: '+String(e?.message||e).slice(0,60))}}
 
 const A={
  go:v=>{S.view=v;S.q='';window.scrollTo(0,0);render()},
@@ -767,6 +832,20 @@ const A={
   catch(e){if(!/cancel/i.test(String(e?.message||e)))toast('ما قدرت أفتح جهات الاتصال: '+String(e?.message||e).slice(0,80))}},
  pickone:v=>{const c=CL[+v];if(c&&CLcb)CLcb(c.n,c.t)},
  checkupd:()=>checkUpdate(true),
+ posscan:async()=>{const c=await scanBarcode();if(!c)return;const it=S.items.find(i=>i.bc===c);if(it){A.posadd(it.id);toast('انضاف: '+it.name)}else{POS.q='';toast('الباركود '+c+' مو مربوط بصنف. افتح الصنف من الأصناف وامسح باركوده.')}},
+ itemscan:async()=>{const c=await scanBarcode();if(c){const e=$('#i-bc');if(e)e.value=c}},
+ listscan:async()=>{const c=await scanBarcode();if(!c)return;const it=S.items.find(i=>i.bc===c);if(it)itemForm(it);else{toast('صنف جديد بهذا الباركود');itemForm({bc:c})}},
+ printtx:v=>{const t=S.tx.find(x=>x.id===v);if(t)printTx(t)},
+ pickprinter:()=>pickPrinter(),
+ setprinter:(v,b)=>{setSet({printer:v,printername:b.dataset.n||v});toast('تم اختيار الطابعة');settingsForm()},
+ testprint:()=>printTx({type:'sale',no:'تجربة',date:today(),at:Date.now(),amount:1500,lines:[{name:'صنف تجريبي',qty:2,price:750}]}),
+ pw:v=>{setSet({pw:v});settingsForm()},
+ setpin:()=>openOv(`<h2 style="margin-top:0">${lockOn()?'تغيير':'تفعيل'} الرقم السري</h2><label for="pin1">الرقم السري (4 إلى 8 أرقام)</label><input id="pin1" type="password" inputmode="numeric" autocomplete="off"><label for="pin2">أعد كتابته</label><input id="pin2" type="password" inputmode="numeric" autocomplete="off"><div class="btns"><button data-a="settings">رجوع</button><button class="pri" data-a="savepin">حفظ</button></div>`),
+ savepin:async()=>{const a=($('#pin1').value||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),b2=($('#pin2').value||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));if(!/^\d{4,8}$/.test(a))return toast('الرقم السري لازم يكون من 4 إلى 8 أرقام');if(a!==b2)return toast('الرقمين مو متطابقين');setSet({pin:await sha(a),pinlen:String(a.length)});toast('تم تفعيل القفل');settingsForm()},
+ delpin:()=>{if(armed!=='pin'){armed='pin';return toast('اضغط مرة ثانية لإلغاء القفل')}armed=null;setSet({pin:'',bio:''});toast('تم إلغاء القفل');settingsForm()},
+ bio:async()=>{const B=NP('NativeBiometric');if(!B)return toast('البصمة تحتاج تثبيت آخر نسخة من ملف التطبيق');if(getSet('bio')){setSet({bio:''});return settingsForm()}
+  try{const r=await B.isAvailable();if(!r?.isAvailable)return toast('البصمة مو مفعّلة في جوالك');await B.verifyIdentity({reason:'تأكيد البصمة',title:'تفعيل البصمة'});setSet({bio:'1'});toast('تم تفعيل البصمة');settingsForm()}catch{toast('ما تم تأكيد البصمة')}},
+ locknow:()=>{closeOv();showLock()},
  posadd:v=>{const it=S.items.find(i=>i.id===v);if(!it)return;const ex=POS.lines.find(l=>l.iid===v);if(ex)ex.qty=(+ex.qty||0)+1;else POS.lines.push({iid:v,name:it.name,qty:1,price:+it.sell||0,cost:+it.buy||0});$('#cart').innerHTML=posCart();$('#ptot').textContent=posSumHtml();rerenderHead()},
  posfree:()=>{POS.lines.push({iid:'',name:'',qty:1,price:0,cost:0});$('#cart').innerHTML=posCart();rerenderHead();const ins=$('#cart').querySelectorAll('input[data-k=name]');ins[ins.length-1]?.focus()},
  posq:v=>{const [i,d]=v.split(':').map(Number);const l=POS.lines[i];if(!l)return;l.qty=Math.max(0,(+l.qty||0)+d);if(!l.qty)POS.lines.splice(i,1);$('#cart').innerHTML=posCart();$('#ptot').textContent=posSumHtml();rerenderHead()},
@@ -784,7 +863,7 @@ const A={
   if(POS.ret)t.pay=POS.pay;
   await put('tx',t);POS={lines:[],disc:0,pay:'cash',pid:'',ret:false,q:''};render();LASTINV=t.id;
   const p=party(pid);openOv(`<h2 style="margin-top:0">تم حفظ ${type==='ret'?'المرتجع':'الفاتورة'} رقم ${t.no}</h2><p class="big num" style="margin:6px 0">${fmt(amt)}</p><p class="mut">${type==='debt'?'انضاف دين على '+esc(p?.name||''):type==='ret'?(t.pay==='cash'?'إرجاع نقدي من الصندوق':'انخصم من حساب '+esc(p?.name||'')):'مبيعات نقدية'}</p>
-   <div style="display:grid;gap:8px;margin-top:12px">${p?.phone?`<button class="wa" data-a="invwa" data-v="${esc(t.id)}">إرسال الفاتورة PDF لـ ${esc(p.name)}</button>`:''}<button data-a="invpdf" data-v="${esc(t.id)}">مشاركة الفاتورة PDF</button><button class="pri" data-a="close">فاتورة جديدة</button></div>`)},
+   <div style="display:grid;gap:8px;margin-top:12px">${p?.phone?`<button class="wa" data-a="invwa" data-v="${esc(t.id)}">إرسال الفاتورة PDF لـ ${esc(p.name)}</button>`:''}${NP('BtPrinter')?`<button data-a="printtx" data-v="${esc(t.id)}">طباعة الفاتورة</button>`:''}<button data-a="invpdf" data-v="${esc(t.id)}">مشاركة الفاتورة PDF</button><button class="pri" data-a="close">فاتورة جديدة</button></div>`)},
  invpdf:async v=>{const t=S.tx.find(x=>x.id===v);if(!t)return;toast('جاري تجهيز الفاتورة…');await shareBlob(pdfOf(await invDoc(t)),'فاتورة-'+(t.no||'')+'.pdf','فاتورة رقم '+(t.no||''))},
  invwa:async v=>{const t=S.tx.find(x=>x.id===v),p=party(t?.pid);if(!t||!p)return;toast('جاري تجهيز الفاتورة…');await sendPdfWa(await invDoc(t),'فاتورة-'+t.no+'.pdf',p.phone,`تموينات هشام البكالي\nفاتورة رقم ${t.no}\nالإجمالي: ${fmt(t.amount)} ريال`)},
  voucher:async v=>{const t=S.tx.find(x=>x.id===v),p=party(t?.pid);if(!t)return;toast('جاري تجهيز السند…');const cv=await voucherDoc(t),nm=(t.type==='pay_in'?'سند-قبض-':'سند-صرف-')+vno(t)+'.pdf';
@@ -803,7 +882,7 @@ document.addEventListener('change',async e=>{if(e.target.id!=='impfile')return;c
 $('#scanfile').addEventListener('change',e=>{const f=e.target.files?.[0];if(f)doScan(f)});
 
 /* ---------- boot ---------- */
-mode='local';loadLocal();render();fillCover();
+mode='local';loadLocal();render();fillCover();showLock();
 try{localStorage.setItem('ota_good',String(APP_V))}catch{}
 setTimeout(()=>checkUpdate(false).catch(()=>{}),4000);
 try{navigator.storage?.persist?.()}catch{}

@@ -25,13 +25,13 @@ jobs:
       - name: Create Android project
         run: |
           npm init -y > /dev/null
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6 @capacitor-community/contacts@6 cordova-plugin-x-socialsharing@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6 @capacitor-community/contacts@6 cordova-plugin-x-socialsharing@6 @capacitor-mlkit/barcode-scanning@6 @capgo/capacitor-native-biometric@6
           cat > capacitor.config.json <<'JSON'
           {"appId":"com.albakali.shop","appName":"Albakali","webDir":"www"}
           JSON
           npx cap add android
           sed -i 's#<string name="app_name">.*</string>#<string name="app_name">البكالي</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">البكالي</string>#' android/app/src/main/res/values/strings.xml
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_CONTACTS" />#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.READ_CONTACTS" />\n    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />#' android/app/src/main/AndroidManifest.xml
           grep -q CAMERA android/app/src/main/AndroidManifest.xml
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             for f in ic_launcher.png ic_launcher_round.png ic_launcher_foreground.png; do
@@ -41,6 +41,9 @@ jobs:
           rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
           sed -i 's/minSdkVersion = 22/minSdkVersion = 23/' android/variables.gradle
           grep minSdk android/variables.gradle
+          cp native/BtPrinterPlugin.java native/MainActivity.java android/app/src/main/java/com/albakali/shop/
+          sed -i 's#</application>#    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />\n    </application>#' android/app/src/main/AndroidManifest.xml
+          grep -n "BLUETOOTH_CONNECT\|barcode_ui" android/app/src/main/AndroidManifest.xml
           cat >> android/app/build.gradle <<GRADLE
           android {
               signingConfigs {
